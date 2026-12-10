@@ -141,4 +141,4 @@ const resolvedJsonLd = jsonLd ?? (ogType === 'article'
 
 <ClientRouter />
 
-{ process.env.NODE_ENV === 'production' && <APM /> }
+{ process.env.NODE_ENV === 'production' && !Astro.url.pathname.startsWith('/resume') && <APM /> }
