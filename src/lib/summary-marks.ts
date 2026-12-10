@@ -1,5 +1,6 @@
 const summaryMarks = [
-  'AI Agent 研发',
+  'AI Agent',
+  'Vibe Coding',
   'vibe coding',
   '前端研发',
   '知识扎实',

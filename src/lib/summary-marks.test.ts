@@ -3,8 +3,8 @@ import { markSummary } from './summary-marks';
 
 describe('markSummary', () => {
   it('marks skill words and leaves the rest as text', () => {
-    const html = markSummary('三年 AI Agent 研发和 vibe coding 经验，落地多款 AI 产品。');
-    expect(html).toBe('三年 <mark>AI Agent 研发</mark>和 <mark>vibe coding</mark> 经验，落地多款 AI 产品。');
+    const html = markSummary('三年 AI Agent 全栈研发经验，组建 AI Vibe Coding 全栈协同团队。');
+    expect(html).toBe('三年 <mark>AI Agent</mark> 全栈研发经验，组建 AI <mark>Vibe Coding</mark> 全栈协同团队。');
   });
 
   it('escapes the unmarked text', () => {
