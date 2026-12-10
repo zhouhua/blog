@@ -1,3 +1,32 @@
 {
-  "installCommand": "PUPPETEER_SKIP_DOWNLOAD=1 SENTRYCLI_SKIP_DOWNLOAD=1 pnpm install --frozen-lockfile"
+  "installCommand": "PUPPETEER_SKIP_DOWNLOAD=1 SENTRYCLI_SKIP_DOWNLOAD=1 pnpm install --frozen-lockfile",
+  "headers": [
+    {
+      "source": "/resume(\\?.*)?",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/resume/(pdf|json)(\\?.*)?",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/resume\\.pdf",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
 }
