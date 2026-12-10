@@ -1,0 +1,994 @@
+---
+import resumeQrSvg from '@assets/resume-qr.svg?raw';
+import { displayUrl, formatResumeDate, formatResumeRange, getResume, resumePageUrl } from '@data/resume';
+import { markSummary } from '@lib/summary-marks';
+import { GithubIcon } from '@react/icons/brands';
+import { ChevronsDown, Globe, Mail, MapPin, Phone } from 'lucide-react';
+import ResumeJob from './_ResumeJob.astro';
+
+interface Props {
+  variant?: 'pdf' | 'screen';
+}
+
+const { variant = 'screen' } = Astro.props;
+const pdf = variant === 'pdf';
+const resume = getResume();
+const pageUrl = resumePageUrl(resume.url);
+const qrSvg = pdf ? resumeQrSvg : '';
+const siteLabel = displayUrl(resume.url);
+const visibleJobCount = 3;
+const visibleJobs = resume.work.slice(0, visibleJobCount);
+const earlierJobs = resume.work.slice(visibleJobCount);
+
+function contactMove(href?: string) {
+  if (!href)
+    return 'loc';
+  if (href.startsWith('tel:'))
+    return 'phone';
+  if (href.startsWith('mailto:'))
+    return 'email';
+  if (href.includes('github.com'))
+    return 'github';
+  return 'url';
+}
+
+const contacts = [
+  { href: `tel:${resume.phone}`, icon: Phone, text: resume.phone },
+  { href: `mailto:${resume.email}`, icon: Mail, text: resume.email },
+  { href: resume.url, icon: Globe, text: siteLabel },
+  ...resume.profiles.map(profile => ({
+    external: true,
+    href: profile.url,
+    icon: GithubIcon,
+    text: profile.username,
+  })),
+];
+---
+
+{pdf
+  ? (
+    <article class="resume resume-pdf font-mono">
+      <aside class="resume-side">
+        <div aria-hidden="true" class="resume-side-bg resume-fade" />
+        <img alt={resume.name} class="resume-avatar resume-fade" height="288" src={resume.image} width="288" />
+        <div class="flex items-baseline justify-between gap-x-2">
+          <h1 class="text-[28px] leading-none" data-move="name">{resume.name}</h1>
+          {resume.birthDate && (
+            <span class="shrink-0 text-[11px] leading-none opacity-60">
+              <span class="sr-only">出生日期：</span>
+              {formatResumeDate(resume.birthDate)}
+            </span>
+          )}
+        </div>
+        <p class="resume-label mt-2 text-sm leading-snug" data-move="label">{resume.label}</p>
+        <p class="resume-place">
+          <MapPin aria-hidden="true" className="size-3 shrink-0" />
+          <span data-move="loc">{resume.location}</span>
+        </p>
+        <ul aria-label="个人信息与联系方式" class="resume-side-contacts">
+          {contacts.map((contact) => {
+            const Icon = contact.icon;
+            return (
+              <li>
+                <Icon aria-hidden="true" className="size-3 shrink-0" />
+                {contact.href
+                  ? <a data-move={contactMove(contact.href)} href={contact.href}>{contact.text}</a>
+                  : <span data-move={contactMove()}>{contact.text}</span>}
+              </li>
+            );
+          })}
+        </ul>
+        <div class="resume-side-summary">
+          <h2>个人简介</h2>
+          <div>
+            {resume.summary.map((line, index) => <p data-move={`summary-${index}`} set:html={markSummary(line)} />)}
+          </div>
+        </div>
+        <a aria-label="线上简历" class="resume-qr resume-fade" href={pageUrl} set:html={qrSvg} />
+      </aside>
+      <div class="resume-main">
+        <section class="resume-block">
+          <h2 class="text-sm leading-[1.4]">工作经历</h2>
+          <div class="resume-jobs">
+            {resume.work.map((job, index) => <ResumeJob index={index} job={job} spec />)}
+          </div>
+        </section>
+        <section class="resume-block mt-8">
+          <h2 class="text-sm leading-[1.4]">教育背景</h2>
+          {resume.education.map(item => (
+            <article class="print:break-inside-avoid">
+              <div class="flex items-baseline justify-between gap-x-2">
+                <h3 class="text-sm font-medium leading-none" data-move="edu-org">{item.institution}</h3>
+                <p class="shrink-0 text-[13px] tabular-nums leading-none" data-move="edu-when">
+                  {formatResumeRange(item.startDate, item.endDate)}
+                </p>
+              </div>
+              <p class="mt-0.5 text-[12px] leading-tight" data-move="edu-area">{item.area} · {item.studyType}</p>
+            </article>
+          ))}
+        </section>
+      </div>
+    </article>
+  )
+  : (
+<article class="resume mx-auto w-full max-w-2xl space-y-8 pb-12 pt-6 font-mono sm:pb-16 sm:pt-8 print:max-w-none print:space-y-3 print:py-0">
+  <header class="flex items-start justify-between gap-x-4">
+    <div class="min-w-0 flex-1 space-y-1.5">
+      <h1 class="text-[28px] leading-none text-foreground sm:text-[32px]" data-move="name">
+        {resume.name}
+      </h1>
+      <div class="resume-identity">
+        <p class="max-w-md text-pretty text-sm text-foreground/80" data-move="label">{resume.label}</p>
+        <p class="resume-place">
+          <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+          <span data-move="loc">{resume.location}</span>
+        </p>
+      </div>
+      <ul class="resume-screen-contacts" aria-label="联系方式">
+          {contacts.map((contact) => {
+            const Icon = contact.icon;
+            return (
+              <li>
+                <a
+                  data-move={contactMove(contact.href)}
+                  href={contact.href}
+                  rel={'external' in contact && contact.external ? 'noreferrer' : undefined}
+                  target={'external' in contact && contact.external ? '_blank' : undefined}
+                >
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span>{contact.text}</span>
+                </a>
+              </li>
+            );
+          })}
+      </ul>
+      <ul class="resume-print-contacts" aria-hidden="true">
+        {contacts.map(contact => (
+          <li>
+            {contact.href
+              ? <a href={contact.href}>{contact.text}</a>
+              : <span>{contact.text}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  </header>
+
+  <section class="resume-block flex flex-col gap-y-3 print:gap-y-1" id="summary">
+    <h2 class="text-sm leading-[1.4] text-muted-foreground">个人简介</h2>
+    <div class="resume-prose space-y-3 text-pretty text-sm text-foreground/80 print:space-y-0.5 print:text-[12px] print:leading-tight">
+      {resume.summary.map((line, index) => <p data-move={`summary-${index}`} set:html={markSummary(line)} />)}
+    </div>
+  </section>
+
+  <section class="resume-block flex flex-col gap-y-3 print:gap-y-1" id="work">
+    <h2 class="text-sm leading-[1.4] text-muted-foreground">工作经历</h2>
+    <div class="space-y-8 print:space-y-3">
+      {visibleJobs.map((job, index) => <ResumeJob index={index} job={job} />)}
+      {earlierJobs.length > 0 && (
+        <details class="resume-earlier">
+          <summary>
+            <span class="resume-chevron">
+              <ChevronsDown aria-hidden="true" className="size-4" />
+            </span>
+            <span>还有 {earlierJobs.length} 段更早的经历</span>
+          </summary>
+          <div class="resume-earlier-list">
+            {earlierJobs.map((job, index) => <ResumeJob index={visibleJobCount + index} job={job} />)}
+          </div>
+        </details>
+      )}
+    </div>
+  </section>
+
+  <section class="resume-block flex flex-col gap-y-3 print:gap-y-1" id="education">
+    <h2 class="text-sm leading-[1.4] text-muted-foreground">教育背景</h2>
+    <div class="space-y-4 print:space-y-1">
+      {resume.education.map(item => (
+        <article class="print:break-inside-avoid">
+          <div class="resume-line flex items-baseline justify-between gap-x-2">
+            <h3 class="text-sm font-medium leading-snug text-foreground print:leading-none" data-move="edu-org">
+              {item.institution}
+            </h3>
+            <p class="shrink-0 text-[13px] tabular-nums leading-none text-muted-foreground" data-move="edu-when">
+              {formatResumeRange(item.startDate, item.endDate)}
+            </p>
+          </div>
+          <p class="mt-1.5 text-sm text-foreground/80 print:mt-1 print:text-[12px] print:leading-tight" data-move="edu-area">
+            {item.area} · {item.studyType}
+          </p>
+        </article>
+      ))}
+    </div>
+  </section>
+</article>
+    )}
+
+<style>
+  .resume-pdf {
+    display: grid;
+    grid-template-columns: 34% 1fr;
+    width: 100%;
+    height: 100%;
+    background: white;
+  }
+
+  .resume-side {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: #2a2a2a;
+    padding: 0.42in 0.20in 0.28in;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-side-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: #2a2a2a;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-side > :global(:not(.resume-side-bg)) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .resume-avatar {
+    display: block;
+    width: 40mm;
+    height: 40mm;
+    margin: 0 auto 0.7rem;
+    border-radius: 50%;
+    object-fit: cover;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-qr {
+    margin-top: auto;
+    display: block;
+    width: 32mm;
+    line-height: 0;
+    text-decoration: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-qr :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-main {
+    min-width: 0;
+    padding: 0.34in 0.26in 0.22in;
+  }
+
+  .resume-main h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.4rem;
+    padding-bottom: 0.15rem;
+  }
+
+  .resume-pdf .resume-block:first-child {
+    --resume-accent: #5b4bdb;
+  }
+
+  .resume-pdf .resume-block:last-child {
+    --resume-accent: #0e7c8a;
+  }
+
+  .resume-pdf h1::after,
+  .resume-pdf .resume-label,
+  .resume-pdf .resume-side-summary h2::before,
+  .resume-pdf .resume-side-summary h2::after,
+  .resume-pdf .resume-main h2::before,
+  .resume-pdf .resume-main h2::after {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-pdf h1::after {
+    content: "";
+    display: block;
+    width: 1.8rem;
+    height: 3px;
+    margin-top: 0.45rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #b7a6ff, #e06a8a);
+  }
+
+  .resume-pdf .resume-label {
+    display: inline-flex;
+    width: fit-content;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 14%);
+    padding: 0.06rem 0.42rem;
+  }
+
+  .resume-pdf .resume-side-summary h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+  }
+
+  .resume-pdf .resume-side-summary h2::before {
+    content: "";
+    width: 0.42rem;
+    height: 0.42rem;
+    flex: none;
+    border-radius: 2px;
+    background: #e0a14a;
+  }
+
+  .resume-pdf .resume-side-summary h2::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: linear-gradient(90deg, #e0a14a, transparent 85%);
+  }
+
+  .resume-jobs {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+  }
+
+  .resume-pdf .resume-jobs {
+    gap: 0.85rem;
+  }
+
+  .resume-pdf .resume-main h2::before {
+    content: "";
+    width: 0.42rem;
+    height: 0.42rem;
+    flex: none;
+    border-radius: 2px;
+    background: var(--resume-accent, #5b4bdb);
+  }
+
+  .resume-pdf .resume-main h2::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: linear-gradient(90deg, var(--resume-accent, #5b4bdb), #1a1a1a 78%);
+  }
+
+  .resume-side-contacts,
+  .resume-side-summary {
+    margin: 0.85rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .resume-side-contacts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .resume-side-contacts li {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .resume-side-contacts a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .resume-side-summary {
+    margin-top: 1.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .resume-side-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  :global(.resume-pdf .resume-main),
+  :global(.resume-pdf .resume-main *) {
+    color: #1a1a1a !important;
+  }
+
+  :global(.resume-pdf .resume-side),
+  :global(.resume-pdf .resume-side *) {
+    color: #f3f1ee !important;
+  }
+
+  .resume-print-contacts {
+    display: none;
+  }
+
+  .resume-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+
+  .resume-identity .resume-place {
+    margin: 0;
+  }
+
+  .resume-place {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    width: fit-content;
+    margin: 0.2rem 0 0;
+    color: #3f3832;
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .resume-pdf .resume-place {
+    margin-top: 0.55rem;
+    color: inherit;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .resume-pdf .resume-side-contacts {
+    margin-top: 0.95rem;
+  }
+
+  .resume-screen-contacts {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, auto);
+    grid-template-columns: max-content max-content;
+    align-items: center;
+    column-gap: 1.75rem;
+    row-gap: 0.38rem;
+    margin: 0.85rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .resume-screen-contacts a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: #3f3832;
+    font-size: 13px;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+
+  .resume-screen-contacts a:hover {
+    color: #1c1917;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .resume:not(.resume-pdf) {
+    --resume-ink: #1c1917;
+  }
+
+  .resume:not(.resume-pdf) header h1::after {
+    content: "";
+    display: block;
+    width: 2.4rem;
+    height: 3px;
+    margin-top: 0.7rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #5b4bdb, #e06a8a);
+  }
+
+  .resume:not(.resume-pdf) header p[data-move="label"] {
+    display: inline-flex;
+    width: fit-content;
+    border-radius: 999px;
+    background: #f3f0ff;
+    padding: 0.12rem 0.5rem;
+    color: #4338ca;
+    font-size: 12px;
+  }
+
+  .resume-block {
+    --resume-accent: #5b4bdb;
+  }
+
+  #summary {
+    --resume-accent: #c47b12;
+  }
+
+  :global(.a4 mark),
+  :global(.resume-pdf-page mark) {
+    background-color: transparent;
+    color: inherit;
+  }
+
+  #education {
+    --resume-accent: #0e7c8a;
+  }
+
+  .resume:not(.resume-pdf) .resume-block > h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--resume-ink);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+  }
+
+  .resume:not(.resume-pdf) .resume-block > h2::before {
+    content: "";
+    width: 0.55rem;
+    height: 0.55rem;
+    flex: none;
+    border-radius: 2px;
+    background: var(--resume-accent);
+  }
+
+  .resume:not(.resume-pdf) .resume-block > h2::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--resume-accent) 70%, white), transparent 85%);
+  }
+
+  .resume-pdf .resume-print-contacts {
+    display: flex;
+  }
+
+  .resume-earlier > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    width: 100%;
+    cursor: pointer;
+    list-style: none;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: color-mix(in srgb, var(--resume-accent, #5b4bdb) 68%, #1c1917);
+  }
+
+  .resume-earlier > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .resume-earlier > summary:hover {
+    color: var(--color-foreground);
+  }
+
+  .resume-chevron {
+    display: inline-flex;
+    transition: transform 180ms ease;
+  }
+
+  .resume-earlier:not([open]) .resume-chevron {
+    animation: resume-earlier-nudge 1.8s ease-in-out infinite;
+  }
+
+  .resume-earlier:not([open]) > summary:hover .resume-chevron {
+    animation-duration: 0.7s;
+  }
+
+  @keyframes resume-earlier-nudge {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(3px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .resume-chevron {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  .resume-earlier-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+
+  .resume-print-contacts {
+    flex-wrap: wrap;
+    align-items: baseline;
+    margin: 0;
+    padding: 0.25rem 0 0;
+    font-size: 12px;
+    line-height: 1.4;
+    list-style: none;
+  }
+
+  .resume-print-contacts li:not(:last-child)::after {
+    content: "·";
+    margin-inline: 0.45rem;
+  }
+
+  @media print {
+    .resume-pdf {
+      width: auto;
+    }
+
+    .resume-screen-contacts,
+    .resume-earlier > summary {
+      display: none !important;
+    }
+
+    .resume:not(.resume-pdf) header h1::after,
+    .resume:not(.resume-pdf) .resume-block > h2::before,
+    .resume:not(.resume-pdf) .resume-block > h2::after {
+      content: none;
+    }
+
+    .resume:not(.resume-pdf) header p[data-move="label"] {
+      background: none;
+      padding: 0;
+      color: inherit;
+    }
+
+    .resume-print-contacts,
+    .resume-earlier,
+    .resume-earlier-list {
+      display: flex !important;
+    }
+
+    .resume-earlier,
+    .resume-earlier-list {
+      flex-direction: column;
+      margin-top: 0;
+      gap: 0.75rem;
+    }
+
+    :global(.resume:not(.resume-pdf)),
+    :global(.resume:not(.resume-pdf) *) {
+      color: #1a1a1a !important;
+    }
+
+    :global(.resume-pdf) {
+      width: 100%;
+      min-height: 297mm;
+    }
+
+    :global(.resume-pdf .resume-main),
+    :global(.resume-pdf .resume-main *) {
+      color: #1a1a1a !important;
+    }
+
+    :global(.resume-pdf .resume-side),
+    :global(.resume-pdf .resume-side *) {
+      color: #f3f1ee !important;
+    }
+  }
+
+  @media screen and (max-width: 760px) {
+    .resume:not(.resume-pdf) {
+      padding-inline: 1rem;
+      font-family: var(--font-serif);
+    }
+
+    .resume:not(.resume-pdf) > header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      column-gap: 0.75rem;
+      row-gap: 0.4rem;
+    }
+
+    .resume:not(.resume-pdf) > header > div {
+      display: contents;
+    }
+
+    .resume:not(.resume-pdf) > header h1 {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .resume:not(.resume-pdf) > header .resume-identity {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .resume:not(.resume-pdf) > header > :last-child {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      justify-self: end;
+    }
+
+    .resume:not(.resume-pdf) header h1 {
+      font-size: 2.125rem;
+    }
+
+    .resume:not(.resume-pdf) header p[data-move="label"] {
+      font-size: 13px;
+    }
+
+    .resume-identity {
+      flex-wrap: wrap;
+      row-gap: 0.35rem;
+    }
+
+    .resume:not(.resume-pdf) .resume-prose {
+      font-size: 15px;
+      line-height: 1.75;
+      overflow-wrap: break-word;
+    }
+
+    .resume:not(.resume-pdf) .resume-block > h2 {
+      letter-spacing: 0.08em;
+    }
+
+    .resume-line {
+      flex-wrap: wrap;
+      row-gap: 0.2rem;
+    }
+
+    .resume-line > h3 {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .resume:not(.resume-pdf) [data-move="edu-when"] {
+      margin-left: auto;
+      font-family: var(--font-monospace);
+    }
+
+    .resume-screen-contacts {
+      grid-column: 1 / -1;
+      grid-row: 3;
+      row-gap: 0;
+      margin-top: 0.35rem;
+    }
+
+    .resume-screen-contacts a {
+      min-height: 2.75rem;
+      padding-block: 0.35rem;
+      font-family: var(--font-monospace);
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    .resume-earlier > summary {
+      min-height: 2.75rem;
+      border: 1px solid color-mix(in srgb, var(--resume-accent, #5b4bdb) 28%, white);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--resume-accent, #5b4bdb) 8%, white);
+      padding: 0.45rem 0.9rem;
+    }
+  }
+
+  @media screen and (max-width: 640px) {
+    .resume-screen-contacts {
+      grid-auto-flow: row;
+      grid-template-rows: none;
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { annotate } from 'rough-notation';
+
+  const MARKS_SELECTOR
+    = '.a4 mark:not([data-rough-annotated]), .resume-pdf-page mark:not([data-rough-annotated])';
+  const PDF_PATH_SELECTOR
+    = '.resume-view[data-resume-view="pdf"] .rough-annotation path:not([data-fixed])';
+  const NUM_RE = /-?\d*\.?\d+(?:e[+-]?\d+)?/gi;
+
+  function paintSummaryMarks() {
+    document.querySelectorAll<HTMLElement>(MARKS_SELECTOR).forEach((el) => {
+      const view = el.closest('.resume-view');
+      const isHidden = view instanceof HTMLElement
+        && (view.hidden
+          || view.classList.contains('is-parked')
+          || view.offsetHeight === 0);
+      if (isHidden)
+        return;
+      if (el.offsetWidth === 0)
+        return;
+      el.dataset.roughAnnotated = '1';
+      annotate(el, {
+        animate: false,
+        color: 'rgba(196, 148, 72, 0.32)',
+        iterations: 1,
+        multiline: true,
+        padding: 0,
+        type: 'highlight',
+      }).show();
+      // PDF 视图用了 scale()。库按视口坐标作画，再被缩放一次，色块会缩到字的一角。
+      const svg = el.previousElementSibling;
+      if (!(svg instanceof SVGElement))
+        return;
+      const scale = el.getBoundingClientRect().width / el.offsetWidth || 1;
+      const local = Math.abs(scale - 1) >= 0.02;
+      svg.querySelectorAll('path').forEach((path) => {
+        if (path.dataset.fixed === '1')
+          return;
+        const d = path.getAttribute('d');
+        if (local && d)
+          path.setAttribute('d', d.replace(NUM_RE, n => String(Number(n) / scale)));
+        const width = Number(path.getAttribute('stroke-width'));
+        if (width)
+          path.setAttribute('stroke-width', String(width * 0.72 / (local ? scale : 1)));
+        path.dataset.fixed = '1';
+      });
+    });
+  }
+
+  let highlightFix = 0;
+  function refitHighlights() {
+    window.clearTimeout(highlightFix);
+    highlightFix = window.setTimeout(() => {
+      document.querySelectorAll<SVGPathElement>(PDF_PATH_SELECTOR).forEach((path) => {
+        const mark = path.ownerSVGElement?.nextElementSibling;
+        if (!(mark instanceof HTMLElement) || mark.tagName !== 'MARK')
+          return;
+        const scale = mark.getBoundingClientRect().width / mark.offsetWidth || 1;
+        if (Math.abs(scale - 1) < 0.02)
+          return;
+        const d = path.getAttribute('d');
+        if (d)
+          path.setAttribute('d', d.replace(NUM_RE, n => String(Number(n) / scale)));
+        const width = Number(path.getAttribute('stroke-width'));
+        if (width)
+          path.setAttribute('stroke-width', String(width * 0.72 / scale));
+        path.dataset.fixed = '1';
+      });
+    }, 500);
+  }
+
+  function revealEarlier(details: HTMLDetailsElement) {
+    const summary = details.querySelector('summary');
+    details.open = true;
+    if (summary instanceof HTMLElement) {
+      summary.inert = true;
+      summary.style.display = 'none';
+    }
+  }
+
+  function readingPage() {
+    const page = document.querySelector('.resume-view[data-resume-view="page"]');
+    if (!(page instanceof HTMLElement))
+      return null;
+    const hidden = page.hidden
+      || page.classList.contains('is-parked')
+      || page.classList.contains('is-leaving')
+      || page.offsetHeight === 0;
+    if (hidden)
+      return null;
+    return page;
+  }
+
+  // Folded page = header + stage padding + sheet + footer. A taller window starts expanded.
+  function collapsedPageHeight(page: HTMLElement) {
+    const header = document.querySelector('header.header');
+    const footer = document.querySelector('#footer');
+    const stage = document.querySelector('.resume-stage');
+    if (!(header instanceof HTMLElement) || !(footer instanceof HTMLElement) || !(stage instanceof HTMLElement))
+      return Number.POSITIVE_INFINITY;
+    const headerStyle = getComputedStyle(header);
+    const stageStyle = getComputedStyle(stage);
+    return header.offsetHeight
+      + Number.parseFloat(headerStyle.marginTop)
+      + Number.parseFloat(headerStyle.marginBottom)
+      + Number.parseFloat(stageStyle.paddingTop)
+      + Number.parseFloat(stageStyle.paddingBottom)
+      + page.offsetHeight
+      + footer.offsetHeight;
+  }
+
+  function expandEarlierIfRoom() {
+    if (document.fonts.status !== 'loaded')
+      return;
+    const page = readingPage();
+    const details = page?.querySelector('.resume-earlier');
+    if (!page || !(details instanceof HTMLDetailsElement) || details.open || details.dataset.opening === '1')
+      return;
+    if (window.innerHeight <= collapsedPageHeight(page))
+      return;
+    revealEarlier(details);
+  }
+
+  function openEarlier(details: HTMLDetailsElement) {
+    if (details.open || details.dataset.opening === '1')
+      return;
+    const summary = details.querySelector('summary');
+    const list = details.querySelector('.resume-earlier-list');
+    if (!(summary instanceof HTMLElement) || !(list instanceof HTMLElement))
+      return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      revealEarlier(details);
+      return;
+    }
+    details.dataset.opening = '1';
+    const summaryHeight = summary.getBoundingClientRect().height;
+    list.style.overflow = 'hidden';
+    list.style.height = '0px';
+    details.open = true;
+    const listAnim = list.animate(
+      [{ height: '0px' }, { height: `${list.scrollHeight}px` }],
+      { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+    );
+    summary.style.overflow = 'hidden';
+    const summaryAnim = summary.animate(
+      [
+        { height: `${summaryHeight}px`, opacity: 1 },
+        { height: '0px', opacity: 0 },
+      ],
+      { duration: 260, easing: 'ease', fill: 'forwards' },
+    );
+    listAnim.finished.then(() => {
+      if (!details.isConnected)
+        return;
+      listAnim.cancel();
+      summaryAnim.cancel();
+      list.style.height = '';
+      list.style.overflow = '';
+      summary.inert = true;
+      summary.style.display = 'none';
+      delete details.dataset.opening;
+    });
+  }
+
+  function bindEarlier() {
+    document.querySelectorAll('.resume-earlier').forEach((node) => {
+      if (!(node instanceof HTMLDetailsElement) || node.dataset.armed)
+        return;
+      node.dataset.armed = '1';
+      node.querySelector('summary')?.addEventListener('click', (event) => {
+        event.preventDefault();
+        openEarlier(node);
+      });
+    });
+  }
+
+  const fitWatch = { on: false };
+
+  function watchEarlierFit() {
+    document.fonts.ready.then(expandEarlierIfRoom);
+    const page = document.querySelector('.resume-view[data-resume-view="page"]');
+    if (page instanceof HTMLElement && page.dataset.fitWatch !== '1') {
+      page.dataset.fitWatch = '1';
+      new ResizeObserver(expandEarlierIfRoom).observe(page);
+    }
+    if (fitWatch.on)
+      return;
+    fitWatch.on = true;
+    addEventListener('resize', expandEarlierIfRoom);
+    addEventListener('resize', refitHighlights);
+  }
+
+  bindEarlier();
+  watchEarlierFit();
+  requestAnimationFrame(paintSummaryMarks);
+  const stage = document.querySelector('.resume-stage');
+  if (stage) {
+    new MutationObserver(paintSummaryMarks).observe(stage, {
+      attributeFilter: ['class', 'hidden'],
+      attributes: true,
+      subtree: true,
+    });
+  }
+  document.addEventListener('astro:page-load', () => {
+    bindEarlier();
+    watchEarlierFit();
+    requestAnimationFrame(paintSummaryMarks);
+  });
+</script>

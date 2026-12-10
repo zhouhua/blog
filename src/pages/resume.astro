@@ -1,0 +1,761 @@
+---
+import { RESUME } from '@consts';
+import { getResume } from '@data/resume';
+import resumeJson from '@data/resume.json';
+import PageLayout from '@layouts/PageLayout.astro';
+import { Download } from 'lucide-react';
+import ResumeJsonNode from './_ResumeJsonNode.astro';
+import ResumeSheet from './_ResumeSheet.astro';
+import ResumeSwitch from './_ResumeSwitch.astro';
+
+const resume = getResume();
+const pageUrl = new URL('/resume', Astro.site ?? resume.url).href;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  'address': {
+    '@type': 'PostalAddress',
+    'addressCountry': 'CN',
+    'addressLocality': resume.location,
+  },
+  'alumniOf': resume.education.map(item => ({
+    '@type': 'CollegeOrUniversity',
+    'name': item.institution,
+  })),
+  'description': RESUME.DESCRIPTION,
+  'email': resume.email,
+  'jobTitle': resume.label,
+  'name': resume.name,
+  'sameAs': resume.profiles.map(profile => profile.url),
+  'telephone': resume.phone,
+  'url': pageUrl,
+};
+---
+
+<PageLayout description={RESUME.DESCRIPTION} jsonLd={jsonLd} title={RESUME.TITLE}>
+  <script is:inline>
+    const resumeView = new URLSearchParams(location.search).get('view');
+    if (resumeView === 'pdf' || resumeView === 'json')
+      document.documentElement.dataset.resumeView = resumeView;
+    document.querySelector('header.header')?.style.setProperty('position', 'relative', 'important');
+  </script>
+  <canvas aria-hidden="true" class="resume-desk" />
+  <div class="resume-stage">
+    <div class="resume-toolbar">
+      <ResumeSwitch />
+      <a class="resume-download" download={`${resume.name}-简历.pdf`} href="/resume.pdf">
+        <Download aria-hidden="true" className="size-4" />
+        下载
+      </a>
+    </div>
+      <div class="a4">
+        <div class="resume-view" data-resume-view="page">
+          <ResumeSheet />
+        </div>
+        <div class="resume-view" data-resume-view="pdf" hidden>
+          <ResumeSheet variant="pdf" />
+        </div>
+        <div class="resume-view" data-resume-view="json" hidden>
+          <article class="rj-page">
+            <p class="rj-kicker">JSON Resume</p>
+            <ResumeJsonNode root value={resumeJson} />
+          </article>
+        </div>
+      </div>
+  </div>
+</PageLayout>
+
+<script>
+  const canvasNode = document.querySelector('.resume-desk');
+  const glContext = canvasNode instanceof HTMLCanvasElement && canvasNode.dataset.gl !== '1'
+    ? canvasNode.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' })
+    : null;
+  if (canvasNode instanceof HTMLCanvasElement && glContext) {
+    const canvas = canvasNode;
+    const gl = glContext;
+    canvas.dataset.gl = '1';
+    const vert = `attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}`;
+    const frag = `precision mediump float;uniform vec2 uRes;uniform float uTime;uniform vec4 uSeed;
+      float glow(vec2 p,vec2 c,float r){vec2 d=p-c;return exp(-dot(d,d)/r);}
+      void main(){
+        vec2 uv=gl_FragCoord.xy/uRes.xy;
+        uv.x*=uRes.x/max(uRes.y,1.0);
+        float t=uTime*0.22;
+        float a=uSeed.x*6.28318;
+        float b=uSeed.y*6.28318;
+        float c=uSeed.z*6.28318;
+        vec3 col=vec3(0.94,0.95,0.98);
+        col=mix(col,vec3(0.47,0.22,1.0),glow(uv,vec2(0.18+sin(t+a)*0.46,0.78+cos(t*0.71+b)*0.34),0.2)*0.9);
+        col=mix(col,vec3(1.0,0.18,0.46),glow(uv,vec2(1.2+cos(t*0.83+b)*0.42,0.16+sin(t*1.12+c)*0.36),0.16)*0.86);
+        col=mix(col,vec3(0.05,0.78,0.92),glow(uv,vec2(0.7+sin(t*0.66+c)*0.5,0.52+cos(t*0.94+a)*0.38),0.18)*0.84);
+        vec2 amber=vec2(0.35+uSeed.w*0.55+cos(t*0.52+a)*0.36,0.28+sin(t*0.48+b)*0.3);
+        col=mix(col,vec3(1.0,0.62,0.12),glow(uv,amber,0.14)*0.7);
+        vec2 grainAt=gl_FragCoord.xy+uSeed.xy*48.0;
+        float grain=fract(sin(dot(grainAt,vec2(12.9898,78.233)))*43758.5453);
+        col+=(grain-0.5)*0.015;
+        gl_FragColor=vec4(col,1.0);
+      }`;
+
+    function shader(type: number, source: string) {
+      const item = gl.createShader(type);
+      if (!item)
+        return null;
+      gl.shaderSource(item, source);
+      gl.compileShader(item);
+      return item;
+    }
+
+    const program = gl.createProgram();
+    const vertex = shader(gl.VERTEX_SHADER, vert);
+    const fragment = shader(gl.FRAGMENT_SHADER, frag);
+    if (program && vertex && fragment) {
+      gl.attachShader(program, vertex);
+      gl.attachShader(program, fragment);
+      gl.linkProgram(program);
+      gl.useProgram(program);
+
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const attrib = gl.getAttribLocation(program, 'a');
+      gl.enableVertexAttribArray(attrib);
+      gl.vertexAttribPointer(attrib, 2, gl.FLOAT, false, 0, 0);
+      const uRes = gl.getUniformLocation(program, 'uRes');
+      const uTime = gl.getUniformLocation(program, 'uTime');
+      const uSeed = gl.getUniformLocation(program, 'uSeed');
+      const seed = [Math.random(), Math.random(), Math.random(), Math.random()];
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let frame = 0;
+      const started = performance.now();
+
+      function resize() {
+        const ratio = Math.min(devicePixelRatio || 1, 1.5);
+        const width = Math.max(1, Math.floor(canvas.clientWidth * ratio));
+        const height = Math.max(1, Math.floor(canvas.clientHeight * ratio));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+          gl.viewport(0, 0, width, height);
+        }
+      }
+
+      function paint(now: number) {
+        resize();
+        gl.uniform2f(uRes, canvas.width, canvas.height);
+        gl.uniform1f(uTime, (now - started) / 1000);
+        gl.uniform4f(uSeed, seed[0] ?? 0, seed[1] ?? 0, seed[2] ?? 0, seed[3] ?? 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      function loop(now: number) {
+        if (!canvas.isConnected)
+          return;
+        if (!document.documentElement.classList.contains('resume-magic'))
+          paint(now);
+        if (!reduced && document.visibilityState === 'visible')
+          frame = requestAnimationFrame(loop);
+      }
+
+      loop(started);
+      document.addEventListener('visibilitychange', () => {
+        if (!reduced && document.visibilityState === 'visible')
+          frame = requestAnimationFrame(loop);
+        else
+          cancelAnimationFrame(frame);
+      });
+      addEventListener('resize', () => paint(performance.now()));
+    }
+  }
+
+  function initResumeStage() {
+    const stageNode = document.querySelector('.resume-stage');
+    if (!(stageNode instanceof HTMLElement) || stageNode.dataset.ready === '1')
+      return;
+    const stage = stageNode;
+    stage.dataset.ready = '1';
+
+    const viewNodes = [...document.querySelectorAll<HTMLElement>('.resume-view')];
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-resume-switch]')];
+    let running = false;
+    let motionToken = 0;
+
+    function shown(view: HTMLElement) {
+      return !view.hidden && !view.classList.contains('is-parked');
+    }
+
+    function apply(id: string, hold?: HTMLElement) {
+      for (const view of viewNodes) {
+        const on = view.dataset.resumeView === id || view === hold;
+        view.classList.toggle('is-parked', !on);
+        view.hidden = on ? false : view.dataset.warm !== '1';
+        if (!on)
+          view.classList.remove('is-leaving');
+      }
+      for (const button of buttons) {
+        const on = button.dataset.resumeSwitch === id;
+        button.setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+      const url = new URL(location.href);
+      if (id === 'page')
+        url.searchParams.delete('view');
+      else
+        url.searchParams.set('view', id);
+      history.replaceState(null, '', url);
+    }
+
+    let warmed = false;
+
+    function warmNow() {
+      if (warmed)
+        return;
+      warmed = true;
+      for (const view of viewNodes) {
+        view.dataset.warm = '1';
+        if (!view.hidden)
+          continue;
+        view.hidden = false;
+        view.classList.add('is-parked');
+      }
+      void stage.offsetHeight;
+    }
+
+    function show(id: string) {
+      warmNow();
+      const current = viewNodes.find(shown);
+      if (!current || current.dataset.resumeView === id || running)
+        return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        apply(id);
+        return;
+      }
+      const next = viewNodes.find(view => view.dataset.resumeView === id);
+      if (!next)
+        return;
+
+      running = true;
+      const token = ++motionToken;
+      document.documentElement.classList.add('resume-magic');
+      stage.classList.add('is-switching');
+      current.classList.add('is-leaving');
+      apply(id, current);
+      next.style.opacity = '0';
+      next.style.transform = 'translateY(18px)';
+      const leave = current.animate(
+        [
+          { opacity: 1, transform: 'translateY(0)' },
+          { opacity: 0, transform: 'translateY(-10px)' },
+        ],
+        { duration: 220, easing: 'ease', fill: 'forwards' },
+      );
+      const enter = next.animate(
+        [
+          { opacity: 0, transform: 'translateY(12px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { delay: 180, duration: 320, easing: 'linear', fill: 'both' },
+      );
+      Promise.all([leave.finished.catch(() => {}), enter.finished.catch(() => {})]).then(() => {
+        if (token !== motionToken || !stage.isConnected)
+          return;
+        current.classList.remove('is-leaving');
+        apply(id);
+        next.style.removeProperty('opacity');
+        next.style.removeProperty('transform');
+        leave.cancel();
+        enter.cancel();
+        running = false;
+        stage.classList.remove('is-switching');
+        document.documentElement.classList.remove('resume-magic');
+      });
+    }
+
+    const requested = new URLSearchParams(location.search).get('view');
+    apply(requested === 'pdf' || requested === 'json' ? requested : 'page');
+    document.documentElement.removeAttribute('data-resume-view');
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const id = button.dataset.resumeSwitch;
+        if (id)
+          show(id);
+      });
+    }
+    const toolbar = stage.querySelector('.resume-toolbar');
+    toolbar?.addEventListener('pointerenter', () => warmNow(), { once: true });
+    toolbar?.addEventListener('pointerdown', () => warmNow(), { once: true });
+    toolbar?.addEventListener('focusin', () => warmNow(), { once: true });
+    void document.fonts.ready.then(() => {
+      const idle = window.requestIdleCallback;
+      if (idle)
+        idle(() => warmNow(), { timeout: 1200 });
+      else
+        window.setTimeout(warmNow, 300);
+    });
+  }
+
+  function releaseHeader() {
+    const header = document.querySelector<HTMLElement>('header.header');
+    if (!header)
+      return;
+    if (document.querySelector('.resume-stage'))
+      header.style.setProperty('position', 'relative', 'important');
+    else
+      header.style.removeProperty('position');
+  }
+
+  function pinResumeDock() {
+    const footer = document.querySelector('#footer');
+    if (!(footer instanceof HTMLElement) || footer.dataset.dock === '1')
+      return;
+    footer.dataset.dock = '1';
+    const sync = () => {
+      footer.style.removeProperty('left');
+      footer.style.removeProperty('width');
+      footer.style.removeProperty('right');
+      footer.style.removeProperty('transform');
+      document.body.style.setProperty('--resume-footer-h', `${footer.offsetHeight}px`);
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(footer);
+    addEventListener('resize', sync);
+  }
+
+  releaseHeader();
+  initResumeStage();
+  pinResumeDock();
+  document.addEventListener('astro:page-load', () => {
+    releaseHeader();
+    initResumeStage();
+    pinResumeDock();
+  });
+</script>
+
+<style>
+  :global(body:has(.resume-stage)) {
+    overflow: hidden;
+  }
+
+  :global(body:has(.resume-stage) > div[data-vaul-drawer-wrapper]) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  :global(body:has(.resume-stage) main#main) {
+    view-transition-name: none !important;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  :global(body:has(.resume-stage) header.header) {
+    position: relative !important;
+    z-index: 2;
+    top: auto !important;
+    width: min(210mm, calc(100vw - 32px));
+    margin-inline: auto;
+    margin-top: 0.85rem;
+    margin-bottom: 0.7rem;
+    padding-top: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #1c1917;
+    text-shadow:
+      0 0 1px rgb(255 252 248 / 100%),
+      0 0 8px rgb(255 252 248 / 92%),
+      0 1px 2px rgb(255 252 248 / 80%);
+    backdrop-filter: none;
+  }
+
+  :global(body:has(.resume-stage) header.header:hover) {
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none;
+  }
+
+  :global(body:has(.resume-stage) header.header > div) {
+    max-width: none;
+    padding-inline: 0.15rem;
+  }
+
+  :global(body:has(.resume-stage) header.header nav) {
+    gap: 0.35rem !important;
+  }
+
+  :global(body:has(.resume-stage) header.header nav a > div) {
+    height: 2.75rem;
+  }
+
+  :global(body:has(.resume-stage) header.header label.daisy-swap) {
+    display: none !important;
+  }
+
+  :global(body:has(.resume-stage) header.header .svg-image),
+  :global(body:has(.resume-stage) header.header .png-image) {
+    filter: none !important;
+  }
+
+  @media (min-width: 640px) {
+    :global(body:has(.resume-stage) header.header .svg-image),
+    :global(body:has(.resume-stage) header.header .png-image) {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+  }
+
+  :global(body:has(.resume-stage)) {
+    --resume-footer-h: 4.75rem;
+  }
+
+  :global(body:has(.resume-stage) #footer) {
+    position: relative;
+    z-index: 31;
+    flex: none;
+    width: min(210mm, calc(100vw - 32px));
+    margin: 0 auto;
+    box-sizing: border-box;
+    background: transparent;
+    color: #3f3832;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  :global(body:has(.resume-stage) #footer > div) {
+    max-width: none;
+    padding-inline: 0.15rem;
+  }
+
+  :global(body:has(.resume-stage) #footer a),
+  :global(body:has(.resume-stage) #footer div) {
+    color: #3f3832;
+  }
+
+  :global(body:has(.resume-stage) #footer > div > div:first-child) {
+    display: none !important;
+  }
+
+  :global(body:has(.resume-stage) #footer > div > div:last-child) {
+    padding-top: 0.7rem !important;
+    padding-bottom: 0.75rem !important;
+  }
+
+  .resume-desk {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .resume-toolbar {
+    position: fixed;
+    z-index: 30;
+    top: calc(50% - var(--resume-footer-h) / 2);
+    right: 1rem;
+    bottom: auto;
+    left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    width: 5.25rem;
+    margin: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  @media (min-width: 1181px) {
+    .resume-toolbar {
+      right: auto;
+      left: calc(50% + 105mm + 1rem);
+    }
+  }
+
+  .resume-toolbar :global(.resume-switch) {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 1rem;
+  }
+
+  .resume-toolbar :global(.resume-switch button) {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .resume-toolbar > :global(*) {
+    pointer-events: auto;
+  }
+
+  .resume-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid rgb(28 25 23 / 16%);
+    box-sizing: border-box;
+    justify-content: center;
+    width: 100%;
+    border-radius: 1rem;
+    background: white;
+    padding: 0.62rem 0.4rem;
+    font-family: var(--font-monospace);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    color: #1c1917;
+    box-shadow: 0 8px 22px rgb(40 32 48 / 14%);
+    transition:
+      background 140ms ease,
+      color 140ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .resume-download:hover {
+      background: #1c1917;
+      color: #f6f3ee;
+    }
+  }
+
+  .resume-download:focus-visible {
+    outline: 2px solid #1c1917;
+    outline-offset: 2px;
+  }
+
+  .resume-stage {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1.35rem 16px 1.5rem;
+  }
+
+  .a4 {
+    position: relative;
+    box-sizing: border-box;
+    width: min(210mm, calc(100vw - 32px));
+    height: auto;
+    margin: 0 auto;
+    background: white;
+    box-shadow: 0 18px 50px rgb(40 32 48 / 18%);
+  }
+
+  @media (max-width: 1180px) {
+    :global(body:has(.resume-stage) header.header),
+    :global(body:has(.resume-stage) header.header:hover),
+    .a4 {
+      width: min(210mm, calc(100vw - 11.5rem));
+      margin-left: 16px;
+      margin-right: auto;
+    }
+
+    :global(body:has(.resume-stage) #footer) {
+      width: min(210mm, calc(100vw - 11.5rem));
+      margin-left: 32px;
+      margin-right: auto;
+    }
+
+  }
+
+  @media screen and (max-width: 760px) {
+    :global(body:has(.resume-stage) header.header),
+    :global(body:has(.resume-stage) header.header:hover),
+    .a4 {
+      width: calc(100% - 16px);
+      margin-inline: auto;
+    }
+
+    .a4 {
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    :global(body:has(.resume-stage)) {
+      --resume-footer-h: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    :global(body:has(.resume-stage) #footer) {
+      width: 100%;
+      margin: 0;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: transparent;
+    }
+
+    :global(body:has(.resume-stage) #footer > div > div:first-child) {
+      display: none !important;
+    }
+
+    :global(body:has(.resume-stage) #footer > div > div:last-child) {
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 0.4rem !important;
+      height: auto;
+      margin: 0 !important;
+      padding: 0.55rem 0 0.45rem !important;
+      text-align: center;
+    }
+
+    .resume-stage {
+      padding: 0.7rem 0 5.35rem;
+    }
+
+    .resume-toolbar {
+      top: auto;
+      right: 0;
+      bottom: var(--resume-footer-h);
+      left: 0;
+      flex-direction: row;
+      align-items: center;
+      width: auto;
+      padding: 0.4rem 0.7rem 0.35rem;
+      border-top: 1px solid rgb(28 25 23 / 12%);
+      background: rgb(255 252 248 / 96%);
+      box-shadow: 0 -10px 28px rgb(40 32 48 / 10%);
+      backdrop-filter: blur(16px);
+      transform: none;
+    }
+
+    .resume-toolbar :global(.resume-switch) {
+      flex: 1;
+      flex-direction: row;
+      width: auto;
+      border-radius: 999px;
+    }
+
+    .resume-toolbar :global(.resume-switch button) {
+      flex: 1 1 0;
+      width: auto;
+      min-height: 2.75rem;
+    }
+
+    .resume-download {
+      flex: none;
+      width: auto;
+      min-height: 2.75rem;
+      border-radius: 999px;
+      padding-inline: 0.9rem;
+      white-space: nowrap;
+      box-shadow: none;
+    }
+
+    .rj-page {
+      padding: 1rem 0.95rem 1.35rem;
+    }
+  }
+
+  .resume-view {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+
+  .resume-view[data-resume-view="pdf"] {
+    container-type: inline-size;
+    position: relative;
+    width: 100%;
+    aspect-ratio: 210 / 297;
+    overflow: hidden;
+  }
+
+  .resume-view[data-resume-view="pdf"] :global(.resume-pdf) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 210mm;
+    height: 297mm;
+    min-height: 297mm;
+    max-width: none;
+    transform-origin: top left;
+    transform: scale(calc(100cqw / 210mm));
+  }
+
+  .resume-view[data-resume-view="pdf"] :global(.resume-side) {
+    background: transparent;
+  }
+
+  .resume-view[data-resume-view="page"] {
+    --background: oklch(0.9777 0.0041 301.4256);
+    --foreground: oklch(0.3651 0.0325 287.0807);
+    --muted: oklch(0.8906 0.0139 299.7754);
+    --muted-foreground: oklch(0.5288 0.0375 290.7895);
+    --border: oklch(0.8447 0.0226 300.1421);
+    color: #1a1a1a;
+  }
+
+  .resume-view[hidden] {
+    display: none !important;
+  }
+
+  .resume-view.is-parked {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 0;
+    overflow: clip;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .resume-stage.is-switching .a4 {
+    overflow: clip;
+  }
+
+  .resume-view.is-leaving {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    visibility: visible;
+    pointer-events: none;
+  }
+
+  :global(html[data-resume-view="pdf"] .resume-view[data-resume-view="pdf"]),
+  :global(html[data-resume-view="json"] .resume-view[data-resume-view="json"]) {
+    display: block !important;
+  }
+
+  :global(html[data-resume-view="pdf"] .resume-view[data-resume-view="page"]),
+  :global(html[data-resume-view="json"] .resume-view[data-resume-view="page"]) {
+    display: none !important;
+  }
+
+  :global(html[data-resume-view="pdf"] .resume-switch button[data-resume-switch="page"]),
+  :global(html[data-resume-view="json"] .resume-switch button[data-resume-switch="page"]) {
+    background: transparent;
+    color: #4a453f;
+    box-shadow: none;
+  }
+
+  :global(html[data-resume-view="pdf"] .resume-switch button[data-resume-switch="pdf"]),
+  :global(html[data-resume-view="json"] .resume-switch button[data-resume-switch="json"]) {
+    background: transparent;
+    color: #f6f3ee;
+  }
+
+  .rj-page {
+    padding: 1.2rem 1.15rem 2rem;
+    color: #1c1917;
+    background: white;
+  }
+
+  .rj-kicker {
+    margin: 0 0 0.85rem;
+    font-family: var(--font-monospace);
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #8d867c;
+  }
+
+</style>

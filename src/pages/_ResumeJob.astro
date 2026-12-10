@@ -1,0 +1,237 @@
+---
+import type { ResumeJob } from '@data/resume';
+import { formatResumeRange } from '@data/resume';
+import { cn } from '@lib/utils';
+
+interface Props {
+  job: ResumeJob;
+  index: number;
+  compact?: boolean;
+  spec?: boolean;
+}
+
+const { compact = false, index, job, spec = false } = Astro.props;
+let highlightCursor = 0;
+let periodCursor = 0;
+
+function highlightMove() {
+  return `job-${index}-hl-${highlightCursor++}`;
+}
+
+function periodMove() {
+  return `job-${index}-period-${periodCursor++}`;
+}
+---
+
+{spec
+  ? (
+    <article class="resume-job-pdf print:break-inside-avoid">
+      <div class="resume-job-head flex items-baseline justify-between gap-x-2">
+        <h3 class="text-[15px] font-medium leading-none">
+          <span data-move={`job-${index}-org`}>{job.name}</span>
+          {job.description && (
+            <span class="resume-job-description" data-move={`job-${index}-desc`}>{`（${job.description}）`}</span>
+          )}
+          <span class="resume-job-role" data-move={`job-${index}-role`}>{job.position}</span>
+        </h3>
+        <p class="shrink-0 text-[13px] tabular-nums leading-none" data-move={`job-${index}-when`}>
+          {formatResumeRange(job.startDate, job.endDate)}
+        </p>
+      </div>
+      {job.highlights.length > 0 && (
+        <div class="resume-job-points">
+          {job.highlights.map(group => (
+            <div>
+              {group.label && <h5 class="font-medium" data-move={periodMove()}>{group.label}</h5>}
+              <ul class={cn('list-disc pl-4', group.label && 'mt-0.5')}>
+                {group.items.map(item => <li data-move={highlightMove()}>{item}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  )
+  : (
+    <article class="resume-job print:break-inside-avoid">
+      <div class={compact ? 'space-y-0.5' : 'space-y-1 print:space-y-0.5'}>
+        <div class="resume-job-head flex items-baseline justify-between gap-x-2">
+          <h3 class={compact
+            ? 'text-sm font-medium leading-none text-foreground'
+            : 'text-sm font-medium leading-snug text-foreground print:leading-none'}
+          >
+            <span data-move={`job-${index}-org`}>{job.name}</span>
+            {job.description && (
+              <span class="ml-2 font-normal text-muted-foreground" data-move={`job-${index}-desc`}>{`（${job.description}）`}</span>
+            )}
+          </h3>
+          <p class="shrink-0 text-[13px] tabular-nums leading-none text-muted-foreground" data-move={`job-${index}-when`}>
+            {formatResumeRange(job.startDate, job.endDate)}
+          </p>
+        </div>
+        <h4
+          class={compact
+            ? 'text-[12px] leading-tight text-foreground/80'
+            : 'text-sm leading-snug text-foreground/80 print:text-[12px] print:leading-tight'}
+          data-move={`job-${index}-role`}
+        >
+          {job.position}
+        </h4>
+      </div>
+      {job.highlights.length > 0 && (
+        <div class={compact
+          ? 'resume-job-copy mt-1 space-y-1 text-pretty text-[11px] leading-snug text-foreground/80'
+          : 'resume-job-copy mt-1.5 space-y-2 text-pretty text-[15px] leading-[1.75] text-foreground/80 print:mt-1 print:space-y-1 print:text-[11px] print:leading-snug'}
+        >
+          {job.highlights.map(group => (
+            <div>
+              {group.label && (
+                <h5 class="font-medium text-foreground" data-move={periodMove()}>{group.label}</h5>
+              )}
+              <ul class={cn('resume-points list-disc', group.label && 'mt-0.5')}>
+                {group.items.map(item => <li data-move={highlightMove()}>{item}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  )}
+
+<style>
+  .resume-job {
+    border-left: 2px solid color-mix(in srgb, var(--resume-accent, #5b4bdb) 42%, white);
+    padding-left: 0.85rem;
+  }
+
+  .resume-points {
+    list-style-position: outside;
+    margin-left: 0.1rem;
+    padding-left: 1.05rem;
+  }
+
+  .resume-points li {
+    padding-left: 0.15rem;
+  }
+
+  .resume-job h5 {
+    display: inline-block;
+    margin-bottom: 0.2rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--resume-accent, #5b4bdb) 12%, white);
+    padding: 0.08rem 0.45rem;
+    color: color-mix(in srgb, var(--resume-accent, #5b4bdb) 72%, #1c1917);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .resume-job li::marker {
+    color: var(--resume-accent, #5b4bdb);
+  }
+
+  .resume-job-pdf {
+    border-left: 2px solid color-mix(in srgb, #5b4bdb 55%, white);
+    padding-left: 0.4rem;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-job-pdf h5 {
+    display: inline-block;
+    border-radius: 999px;
+    background: #efeaff;
+    padding: 0 0.32rem;
+    font-size: 10px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .resume-job-pdf li::marker {
+    color: #5b4bdb !important;
+  }
+
+  .resume-job-role {
+    margin-left: 0.35rem;
+    font-size: inherit;
+    font-weight: 400;
+  }
+
+  .resume-job-role::before {
+    content: "·";
+    margin-right: 0.35rem;
+  }
+
+  .resume-job-description {
+    margin-left: 0.2rem;
+    font-size: 11px;
+    font-weight: 400;
+  }
+
+  .resume-job-points {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-top: 0.5rem;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .resume-job-points ul {
+    margin-top: 0.16rem;
+  }
+
+  @media screen and (max-width: 760px) {
+    .resume-job .resume-job-head {
+      flex-wrap: wrap;
+      row-gap: 0.2rem;
+    }
+
+    .resume-job .resume-job-head > h3 {
+      flex: 1 1 auto;
+      min-width: 0;
+      line-height: 1.45;
+    }
+
+    .resume-job {
+      padding-left: 0.7rem;
+    }
+
+    .resume-job h3 {
+      font-size: 16px;
+      line-height: 1.45;
+    }
+
+    .resume-job h4 {
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .resume-job [data-move$="-when"] {
+      margin-left: auto;
+      font-family: var(--font-monospace);
+      font-size: 13px;
+    }
+
+    .resume-job-copy {
+      margin-top: 0.6rem;
+      font-size: 15px;
+      line-height: 1.75;
+      overflow-wrap: break-word;
+    }
+
+  }
+
+  @media print {
+    .resume-job {
+      border-left: 0;
+      padding-left: 0;
+    }
+
+    .resume-job h5 {
+      background: none;
+      padding: 0;
+      color: inherit;
+    }
+  }
+</style>

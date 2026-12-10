@@ -106,6 +106,7 @@ const resolvedJsonLd = jsonLd ?? (ogType === 'article'
   title={`${SITE.NAME} 的文章 RSS`}
   type="application/rss+xml"
 />
+<link href="/llms.txt" rel="describedby" title="llms.txt" />
 {markdownHref && (
   <link
     href={new URL(markdownHref, Astro.site)}

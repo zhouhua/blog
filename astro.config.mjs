@@ -36,7 +36,9 @@ const fixViteClientEnvImport = {
   },
 };
 
-const integrations = [mdx(), sitemap(), react()];
+const integrations = [mdx(), sitemap({
+  filter: page => !page.includes('/resume/pdf') && !page.includes('/resume/json'),
+}), react()];
 
 if (isDev) {
   const { default: pageInsight } = await import('astro-page-insight');

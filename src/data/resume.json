@@ -1,0 +1,123 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jsonresume/resume-schema/master/schema.json",
+  "basics": {
+    "name": "周骅",
+    "label": "技术负责人",
+    "birthDate": "1990-03",
+    "image": "/resume-avatar.webp",
+    "email": "zhou--hua@163.com",
+    "phone": "15000602612",
+    "url": "https://zhouhua.site",
+    "summary": "十多年的前端研发经验，亲历前端技术变迁与演进。\n十年团队管理经验，常年关注团队成长、交付效率与质量、凝聚力建设。\n三年 AI Agent 全栈研发经验，组建 AI Vibe Coding 全栈协同团队，优化流程，沉淀可复用的研发规范与内部 AI 技能库。\n在 PC/移动端前后台、跨端、基础架构，甚至开源（Obsidian 生态）都有许多经验。\n产品思维比较强，注重用户体验和数据表现。\n适应性强，在创业公司、外企、互联网中大厂都带团队取得高绩效。",
+    "location": {
+      "city": "上海",
+      "countryCode": "CN"
+    },
+    "profiles": [
+      {
+        "network": "GitHub",
+        "username": "zhouhua",
+        "url": "https://github.com/zhouhua"
+      }
+    ]
+  },
+  "work": [
+    {
+      "name": "创业/袋鼠 AI 选房",
+      "position": "技术负责人",
+      "startDate": "2025-04",
+      "highlights": [
+        "以技术负责人身份推进个人知识库、旅游、社交、房产等多条 AI 产品线。",
+        "组建基于 AI Vibe Coding 的全栈协同团队，实践全新的软件研发形态与团队协作模式。",
+        "主导袋鼠 AI 选房研发，将房源录入、审核、质检到智能推荐等房产管理环节接入 AI 能力，落地 AI 对话、智能客服、图片视频查重与推荐引擎等能力。"
+      ]
+    },
+    {
+      "name": "字节跳动",
+      "position": "前端 Leader",
+      "startDate": "2019-03",
+      "endDate": "2025-04",
+      "highlights": [
+        "大力教育时期：搭建大力台灯早期前端团队，主导多个项目从 0 到 1 落地。",
+        "大力教育时期：作为 TPM 统筹大力家教业务技术管理，覆盖老师端（基于 Electron，后重构至 CEF 框架）、台灯学生端、师管后台、销售后台等多条产品线，支撑大班课、小班课、实时白板、批改作业、教师排班、派单等核心功能。",
+        "大力教育时期：带领商业化前端团队快速迭代素质教育业务，探索产品方向，落地写字、美术、益智游戏等多个课程项目。",
+        "基础架构时期：作为内部文档建站工具业务负责人，制定产品与技术发展规划，完成 1.0 版本上线，打通协作写作、评审、多语言翻译、发布全链路，为火山引擎文档中心提供核心支撑。",
+        "基础架构时期：负责能效度量、内部结算、APM 等多个平台的前端团队。"
+      ]
+    },
+    {
+      "name": "OYO",
+      "description": "酒店 O2O",
+      "position": "C 端业务前端 Leader",
+      "startDate": "2018-11",
+      "endDate": "2019-03",
+      "highlights": [
+        "负责公司 C 端产品的稳定迭代，包括小程序、C 端 App、运营平台等。",
+        "优化研发流程，引入适配后的 git-flow 以契合公司现状。",
+        "组织技术分享，帮助团队提升前端能力。"
+      ]
+    },
+    {
+      "name": "平安壹钱包",
+      "position": "商城业务前端 Leader",
+      "startDate": "2018-02",
+      "endDate": "2018-10",
+      "highlights": [
+        "负责商城等项目的前端需求，带领团队支持 520/920 大促活动。",
+        "引入 Svelte 技术栈以提升收银台页面的加载性能。",
+        "搭建 CI 体系：Git 钩子校验代码风格，引入 React 单测方案并配套工具，接入 SonarQube 静态扫描平台。"
+      ]
+    },
+    {
+      "name": "米喜网络",
+      "description": "互联网医疗",
+      "position": "前端负责人",
+      "startDate": "2016-08",
+      "endDate": "2018-02",
+      "highlights": [
+        "重新组建前端团队（约 8 人），在技术分享、沟通协作方面打造良好的技术氛围。",
+        "主导重构了公司的主要 App（医家），在这个过程中引入 Vue.js 和 Node.js 技术栈；带领客户端团队完成 hybrid 规范建立；落地视觉规范和业务组件库。",
+        "建立工程体系，从工作流、CI、代码规范等方面提升团队能力和交付质量。"
+      ]
+    },
+    {
+      "name": "百度",
+      "position": "前端开发",
+      "startDate": "2014-08",
+      "endDate": "2016-08",
+      "highlights": [
+        "搭建百度开放云文档系统、实名认证、代理商模块前端。",
+        "负责开放云内部操作平台与官网前端开发，推进 SEO 优化。",
+        "负责备案系统、风控平台前端模块。",
+        "参与开放云 JavaScript SDK 开发与维护。"
+      ]
+    },
+    {
+      "name": "携程",
+      "position": "前端开发",
+      "startDate": "2013-12",
+      "endDate": "2014-08",
+      "highlights": ["从 0 到 1 搭建携程高端商户频道（App 与 H5 站点）。"]
+    },
+    {
+      "name": "鼎捷软件",
+      "description": "ERP 软件",
+      "position": ".NET 软件工程师",
+      "startDate": "2011-11",
+      "endDate": "2013-12"
+    }
+  ],
+  "education": [
+    {
+      "institution": "上海交通大学",
+      "area": "软件工程",
+      "studyType": "本科",
+      "startDate": "2008",
+      "endDate": "2012"
+    }
+  ],
+  "meta": {
+    "version": "v1.0.0",
+    "lastModified": "2026-12-10T16:15:37"
+  }
+}

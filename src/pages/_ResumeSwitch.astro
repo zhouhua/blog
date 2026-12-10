@@ -1,0 +1,131 @@
+---
+const views = [
+  { id: 'page', label: '简历' },
+  { id: 'pdf', label: 'PDF' },
+  { id: 'json', label: 'JSON' },
+] as const;
+---
+
+<div aria-label="简历视图" class="resume-switch" role="tablist">
+  <span aria-hidden="true" class="resume-switch-thumb" />
+  {views.map(view => (
+    <button
+      aria-selected={view.id === 'page' ? 'true' : 'false'}
+      data-resume-switch={view.id}
+      role="tab"
+      type="button"
+    >
+      {view.label}
+    </button>
+  ))}
+</div>
+
+<style>
+  /* segmented control */
+  .resume-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    border: 1px solid rgb(28 25 23 / 16%);
+    border-radius: 999px;
+    background: white;
+    padding: 0.22rem;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 90%),
+      0 8px 22px rgb(40 32 48 / 14%);
+  }
+
+  .resume-switch-thumb {
+    position: absolute;
+    z-index: 0;
+    top: 0.22rem;
+    right: 0.22rem;
+    left: 0.22rem;
+    height: calc((100% - 0.84rem) / 3);
+    border-radius: 999px;
+    background: #1c1917;
+    pointer-events: none;
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .resume-switch:has([data-resume-switch="pdf"][aria-selected="true"]) .resume-switch-thumb,
+  :global(html[data-resume-view="pdf"]) .resume-switch-thumb {
+    transform: translateY(calc(100% + 0.2rem));
+  }
+
+  .resume-switch:has([data-resume-switch="json"][aria-selected="true"]) .resume-switch-thumb,
+  :global(html[data-resume-view="json"]) .resume-switch-thumb {
+    transform: translateY(calc(200% + 0.4rem));
+  }
+
+  .resume-switch button {
+    position: relative;
+    z-index: 1;
+    min-width: 4.6rem;
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    padding: 0.42rem 0.85rem;
+    font-family: var(--font-monospace);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: #4a453f;
+    cursor: pointer;
+    transition:
+      background 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .resume-switch button:hover {
+      background: #f3efe8;
+      color: #1c1917;
+    }
+  }
+
+  @media screen and (max-width: 760px) {
+    .resume-switch-thumb {
+      right: auto;
+      bottom: 0.22rem;
+      width: calc((100% - 0.84rem) / 3);
+      height: auto;
+    }
+
+    .resume-switch:has([data-resume-switch="pdf"][aria-selected="true"]) .resume-switch-thumb,
+    :global(html[data-resume-view="pdf"]) .resume-switch-thumb {
+      transform: translateX(calc(100% + 0.2rem));
+    }
+
+    .resume-switch:has([data-resume-switch="json"][aria-selected="true"]) .resume-switch-thumb,
+    :global(html[data-resume-view="json"]) .resume-switch-thumb {
+      transform: translateX(calc(200% + 0.4rem));
+    }
+
+    .resume-switch button {
+      min-width: 0;
+      flex: 1 1 0;
+      min-height: 2.75rem;
+      padding-inline: 0.3rem;
+    }
+  }
+
+  .resume-switch button[aria-selected="true"],
+  .resume-switch button[aria-selected="true"]:hover {
+    background: transparent;
+    color: #f6f3ee;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .resume-switch-thumb,
+    .resume-switch button {
+      transition: none;
+    }
+  }
+
+  .resume-switch button:focus-visible {
+    outline: 2px solid #1c1917;
+    outline-offset: 2px;
+  }
+</style>

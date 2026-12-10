@@ -33,4 +33,9 @@ export const USES: Metadata = {
   TITLE: '在用',
 };
 
+export const RESUME: Metadata = {
+  DESCRIPTION: '13 年的前端研发经验，9 年团队管理经验。',
+  TITLE: '简历',
+};
+
 export const SOCIALS: Socials = [];

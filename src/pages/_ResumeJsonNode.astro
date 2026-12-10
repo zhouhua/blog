@@ -1,0 +1,609 @@
+---
+import { markSummary } from '@lib/summary-marks';
+import { GithubIcon } from '@react/icons/brands';
+import { Globe, Mail, MapPin, Phone } from 'lucide-react';
+import ResumeJsonNodeSelf from './_ResumeJsonNode.astro';
+
+interface Props {
+  comma?: boolean;
+  depth?: number;
+  keyName?: string;
+  moveIndex?: number;
+  movePrefix?: string | undefined;
+  muted?: boolean;
+  parentKey?: string | undefined;
+  profileUrl?: string | undefined;
+  root?: boolean;
+  value: unknown;
+}
+
+const {
+  comma = false,
+  depth = 0,
+  keyName,
+  moveIndex,
+  movePrefix,
+  muted = false,
+  parentKey,
+  profileUrl,
+  root = false,
+  value,
+} = Astro.props;
+
+function isQuiet(key?: string, parent?: string) {
+  if (key === '$schema' || key === 'meta' || parent === 'meta')
+    return true;
+  if (key === 'countryCode')
+    return true;
+  if (parent === 'profiles' && (key === 'network' || key === 'url'))
+    return true;
+  return false;
+}
+
+function tone(key?: string, parent?: string) {
+  if (key === 'name' && parent === 'basics')
+    return 'display';
+  if (key === 'name' || key === 'institution')
+    return 'xl';
+  if (key === 'username' && parent === 'profiles')
+    return 'handle';
+  if (key === 'label' || key === 'position')
+    return 'lg';
+  if (key === 'summary' || key === 'highlights' || parent === 'highlights' || parent === 'summary')
+    return 'prose';
+  if (key === 'startDate' || key === 'endDate' || key === 'lastModified')
+    return 'date';
+  if (key === '$schema' || key === 'version')
+    return 'schema';
+  if (key === 'description' || key === 'area' || key === 'studyType' || key === 'city' || key === 'countryCode')
+    return 'md';
+  return 'sm';
+}
+
+function moveId() {
+  if (parentKey === 'basics' && keyName === 'name')
+    return 'name';
+  if (parentKey === 'basics' && keyName === 'label')
+    return 'label';
+  if (parentKey === 'basics' && keyName === 'email')
+    return 'email';
+  if (parentKey === 'basics' && keyName === 'phone')
+    return 'phone';
+  if (parentKey === 'basics' && keyName === 'url')
+    return 'url';
+  if (parentKey === 'location' && keyName === 'city')
+    return 'loc';
+  if (parentKey === 'profiles' && keyName === 'url')
+    return 'github';
+  if (movePrefix?.startsWith('job-') && keyName === 'name')
+    return `${movePrefix}-org`;
+  if (movePrefix?.startsWith('job-') && keyName === 'position')
+    return `${movePrefix}-role`;
+  if (movePrefix?.startsWith('job-') && keyName === 'startDate')
+    return `${movePrefix}-when`;
+  if (movePrefix?.startsWith('job-') && keyName === 'description')
+    return `${movePrefix}-desc`;
+  if (parentKey === 'highlights' && movePrefix !== undefined && moveIndex !== undefined)
+    return `${movePrefix}-hl-${moveIndex}`;
+  if (parentKey === 'summary' && moveIndex !== undefined)
+    return `summary-${moveIndex}`;
+  if (movePrefix === 'edu' && keyName === 'institution')
+    return 'edu-org';
+  if (movePrefix === 'edu' && keyName === 'startDate')
+    return 'edu-when';
+  if (movePrefix === 'edu' && keyName === 'area')
+    return 'edu-area';
+  return undefined;
+}
+
+const move = moveId();
+const selfQuiet = muted || isQuiet(keyName, parentKey);
+const childMuted = muted || keyName === 'meta' || parentKey === 'meta' || keyName === '$schema';
+const toneName = selfQuiet ? 'quiet' : tone(keyName, parentKey);
+
+function childPrefix(index: number) {
+  if (keyName === 'work')
+    return `job-${index}`;
+  if (keyName === 'education')
+    return 'edu';
+  return movePrefix;
+}
+const isRecord = typeof value === 'object' && value !== null && !Array.isArray(value);
+const entries = isRecord ? presentWorkEnd(Object.entries(value)) : [];
+
+function presentWorkEnd(rows: [string, unknown][]) {
+  if (parentKey !== 'work' || rows.some(([key]) => key === 'endDate'))
+    return rows;
+  const startAt = rows.findIndex(([key]) => key === 'startDate');
+  const endEntry: [string, unknown] = ['endDate', '至今'];
+  if (startAt === -1)
+    return [...rows, endEntry];
+  return [...rows.slice(0, startAt + 1), endEntry, ...rows.slice(startAt + 1)];
+}
+const items = Array.isArray(value) ? value : [];
+const scalarList = items.length > 0 && items.every(item => item === null || typeof item !== 'object');
+const nextParent = keyName ?? parentKey;
+const job = parentKey === 'work' && isRecord;
+function recordUrl(record: unknown) {
+  if (typeof record !== 'object' || record === null)
+    return undefined;
+  const url = Reflect.get(record, 'url');
+  return typeof url === 'string' ? url : undefined;
+}
+
+const href = typeof value !== 'string'
+  ? undefined
+  : keyName === 'email'
+    ? `mailto:${value}`
+    : keyName === 'phone'
+      ? `tel:${value}`
+      : keyName === 'username' && profileUrl
+        ? profileUrl
+        : keyName === 'url'
+          ? value
+          : undefined;
+const external = href?.startsWith('http');
+const childDepth = depth + 1;
+const keyOnSameRow = Boolean(keyName) && !(depth === 0 && (keyName === 'basics' || keyName === 'work' || keyName === 'education'));
+const Icon = keyName === 'email'
+  ? Mail
+  : keyName === 'phone'
+    ? Phone
+    : keyName === 'url' && parentKey === 'basics'
+      ? Globe
+      : keyName === 'city'
+        ? MapPin
+        : keyName === 'network' && typeof value === 'string' && value.toLowerCase() === 'github'
+          ? GithubIcon
+          : undefined;
+---
+
+{root && isRecord
+  ? (
+    <div class="rj-nest rj-root">
+      <span class="rj-punct rj-brace">{'{'}</span>
+      {entries.map(([key, child], index) => (
+        <ResumeJsonNodeSelf
+          comma={index < entries.length - 1}
+          keyName={key}
+          muted={childMuted}
+          parentKey={nextParent}
+          value={child}
+        />
+      ))}
+      <span class="rj-punct rj-brace">{'}'}</span>
+    </div>
+  )
+  : (
+    <div class:list={['rj-prop', `tone-${toneName}`, !keyName && 'rj-item', job && 'rj-job', scalarList && 'rj-list']} data-key={keyName} style={`--rj-indent: ${depth}`}>
+      {keyName && (
+        <span class="rj-key">
+          <span class="rj-q">"</span>
+          {keyName}
+          <span class="rj-q">"</span>
+          <span class="rj-colon">:</span>
+        </span>
+      )}
+      <div class="rj-slot">
+        {typeof value === 'string' && (
+          <span class="rj-val">
+            {Icon && <Icon aria-hidden="true" className="mr-1 inline-block size-3.5 shrink-0 align-[-0.125em] text-[#5d6b7a]" />}
+            <span class="rj-q">"</span>
+            {href
+              ? <a class="rj-text" data-move={move} href={href} rel={external ? 'noreferrer' : undefined} target={external ? '_blank' : undefined}>{value}</a>
+              : parentKey === 'summary'
+                ? <span class="rj-text" data-move={move} set:html={markSummary(value)} />
+                : <span class="rj-text" data-move={move}>{value}</span>}
+            <span class="rj-end"><span class="rj-q">"</span>{comma && <span class="rj-comma">,</span>}</span>
+          </span>
+        )}
+        {typeof value === 'number' && (
+          <span class="rj-end"><span class="rj-num">{value}</span>{comma && <span class="rj-comma">,</span>}</span>
+        )}
+        {typeof value === 'boolean' && (
+          <span class="rj-end"><span class="rj-num">{value ? 'true' : 'false'}</span>{comma && <span class="rj-comma">,</span>}</span>
+        )}
+        {value === null && (
+          <span class="rj-end"><span class="rj-num">null</span>{comma && <span class="rj-comma">,</span>}</span>
+        )}
+        {Array.isArray(value) && (
+          <div class="rj-nest">
+            <span class="rj-punct" style={keyOnSameRow ? '--rj-indent: 0' : undefined}>[</span>
+            {items.map((child, index) => (
+              <ResumeJsonNodeSelf
+                comma={index < items.length - 1}
+                depth={childDepth}
+                moveIndex={index}
+                movePrefix={childPrefix(index)}
+                muted={childMuted}
+                parentKey={keyName ?? parentKey}
+                value={child}
+              />
+            ))}
+            <span class="rj-punct rj-end">]{comma && <span class="rj-comma">,</span>}</span>
+          </div>
+        )}
+        {isRecord && (
+          <div class="rj-nest">
+            <span class="rj-punct" style={keyOnSameRow ? '--rj-indent: 0' : undefined}>{'{'}</span>
+            {entries.map(([key, child], index) => (
+              <ResumeJsonNodeSelf
+                comma={index < entries.length - 1}
+                depth={childDepth}
+                keyName={key}
+                movePrefix={movePrefix}
+                muted={childMuted}
+                parentKey={nextParent}
+                profileUrl={parentKey === 'profiles' ? recordUrl(value) : undefined}
+                value={child}
+              />
+            ))}
+            <span class="rj-punct rj-end">{'}'}{comma && <span class="rj-comma">,</span>}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )}
+
+<style>
+  .rj-nest {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: baseline;
+    min-width: 0;
+  }
+
+  .rj-root {
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 1.15rem;
+    padding-left: 0;
+  }
+
+  .rj-root > .rj-brace {
+    grid-column: 1 / -1;
+  }
+
+  .rj-root > .rj-brace {
+    display: block;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .rj-prop {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: baseline;
+    margin-block: 0.16rem;
+  }
+
+  .rj-slot {
+    min-width: 0;
+  }
+
+  .rj-prop:has(.rj-nest) > .rj-slot,
+  .rj-prop:has(.rj-nest) > .rj-slot > .rj-nest {
+    display: contents;
+  }
+
+  .rj-item:not(:has(.rj-nest)) > .rj-slot {
+    grid-column: 2;
+  }
+
+  .rj-val > svg {
+    margin-left: -1.15rem;
+  }
+
+  .tone-display {
+    align-items: center;
+    margin-block: 0.15rem 0.3rem;
+  }
+
+  .tone-schema {
+    margin-block: 0.1rem 0.4rem;
+  }
+
+  .tone-schema > .rj-slot,
+  .tone-quiet > .rj-slot {
+    flex: 1 1 12rem;
+  }
+
+  .rj-prop[data-key="work"],
+  .rj-prop[data-key="education"],
+  .rj-prop[data-key="meta"] {
+    margin-top: 0.75rem;
+  }
+
+  .rj-job {
+    margin-top: 0.45rem;
+    border-top: 1px solid #e6e0d6;
+    padding-top: 0.4rem;
+  }
+
+  .rj-key,
+  .rj-q,
+  .rj-colon,
+  .rj-comma,
+  .rj-punct,
+  .rj-num {
+    font-family: var(--font-monospace);
+  }
+
+  .rj-key {
+    padding-left: calc(var(--rj-indent, 0) * 1.15rem);
+    font-size: 12px;
+    color: #4d6174;
+  }
+
+  .rj-prop[data-key="basics"] > .rj-key,
+  .rj-prop[data-key="work"] > .rj-key,
+  .rj-prop[data-key="education"] > .rj-key,
+  .rj-prop[data-key="meta"] > .rj-key {
+    font-size: 13px;
+    color: #243140;
+  }
+
+  .rj-q,
+  .rj-colon,
+  .rj-comma,
+  .rj-punct {
+    color: #b3aa9e;
+  }
+
+  .rj-q,
+  .rj-colon,
+  .rj-comma {
+    font-size: 0.8rem;
+  }
+
+  .rj-colon {
+    margin-left: 0.15rem;
+  }
+
+  .rj-comma {
+    margin-left: 0.12rem;
+  }
+
+  .rj-end {
+    white-space: nowrap;
+  }
+
+  .rj-punct {
+    padding-left: calc(var(--rj-indent, 0) * 1.15rem);
+    font-size: 0.95rem;
+  }
+
+  .rj-num {
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+    color: #8d5a32;
+  }
+
+  .rj-text {
+    color: #1c1917;
+    font-family: var(--font-monospace);
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+
+  .tone-xl {
+    margin-block: 0.15rem 0.05rem;
+  }
+
+  .tone-lg {
+    margin-block: 0.02rem 0.15rem;
+  }
+
+  .tone-prose {
+    align-items: start;
+    margin-block: 0.08rem 0.22rem;
+  }
+
+  .tone-quiet {
+    margin-block: 0.08rem;
+  }
+
+  .tone-display .rj-text {
+    font-family: var(--font-serif);
+    font-size: 1.55rem;
+    line-height: 1.15;
+  }
+
+  .tone-xl .rj-text {
+    font-family: var(--font-serif);
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #1c1917;
+  }
+
+  .tone-lg .rj-text {
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    line-height: 1.35;
+    color: #292524;
+  }
+
+  .tone-handle .rj-text {
+    font-family: var(--font-monospace);
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1c1917;
+  }
+
+  .tone-md .rj-text {
+    font-family: var(--font-serif);
+    font-size: 0.95rem;
+    line-height: 1.45;
+    color: #6b645c;
+  }
+
+  .tone-prose .rj-val {
+    display: block;
+    max-width: 38rem;
+  }
+
+  .tone-prose .rj-text,
+  .tone-prose .rj-q {
+    color: #3f3832;
+  }
+
+  .tone-prose .rj-text {
+    font-family: var(--font-serif);
+    font-size: 0.82rem;
+    line-height: 1.7;
+    text-wrap: pretty;
+  }
+
+  .tone-prose > .rj-key {
+    color: #b7b1a8;
+  }
+
+  .rj-prop[data-key="summary"] .rj-item {
+    margin-block: 0.04rem 0.16rem;
+  }
+
+  .tone-quiet > .rj-key,
+  .tone-quiet .rj-text,
+  .tone-quiet .rj-q,
+  .tone-quiet .rj-colon,
+  .tone-quiet .rj-comma,
+  .tone-quiet .rj-punct,
+  .rj-prop.tone-quiet > .rj-key {
+    font-family: var(--font-monospace);
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: #c4beb6;
+  }
+
+  .tone-date .rj-text,
+  .tone-schema .rj-text {
+    font-family: var(--font-monospace);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: #8d5a32;
+  }
+
+  .tone-schema .rj-text {
+    font-size: 11px;
+    word-break: break-all;
+    color: #8d867c;
+  }
+
+  .tone-display .rj-q {
+    vertical-align: top;
+  }
+
+  .rj-root > .rj-prop[data-key="basics"] {
+    --rj-accent: #c47b12;
+  }
+
+  .rj-root > .rj-prop[data-key="work"] {
+    --rj-accent: #5b4bdb;
+  }
+
+  .rj-root > .rj-prop[data-key="education"] {
+    --rj-accent: #0e7c8a;
+  }
+
+  .rj-root > .rj-prop[data-key="basics"] > .rj-key,
+  .rj-root > .rj-prop[data-key="work"] > .rj-key,
+  .rj-root > .rj-prop[data-key="education"] > .rj-key {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    margin-bottom: 0.35rem;
+  }
+
+  .rj-root > .rj-prop[data-key="basics"] > .rj-key::before,
+  .rj-root > .rj-prop[data-key="work"] > .rj-key::before,
+  .rj-root > .rj-prop[data-key="education"] > .rj-key::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: none;
+    border-radius: 2px;
+    background: var(--rj-accent);
+  }
+
+  .rj-root > .rj-prop[data-key="basics"] > .rj-key::after,
+  .rj-root > .rj-prop[data-key="work"] > .rj-key::after,
+  .rj-root > .rj-prop[data-key="education"] > .rj-key::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--rj-accent) 70%, white), transparent 85%);
+  }
+
+  a.rj-text {
+    color: inherit;
+    text-decoration-line: underline;
+    text-decoration-color: rgb(91 75 219 / 45%);
+    text-underline-offset: 0.14em;
+  }
+
+  .tone-display .rj-text {
+    background-image: linear-gradient(90deg, #5b4bdb, #e06a8a);
+    background-repeat: no-repeat;
+    background-position: left bottom;
+    background-size: 1.6rem 2px;
+    padding-bottom: 0.12rem;
+  }
+
+  .rj-prop[data-key="label"] .rj-text {
+    border-radius: 999px;
+    background: #f3f0ff;
+    padding: 0.06rem 0.42rem;
+    color: #4338ca;
+  }
+
+  .rj-job {
+    border-left: 0;
+    padding-left: 0;
+    box-shadow: inset 2px 0 0 color-mix(in srgb, #5b4bdb 42%, white);
+  }
+
+  @media screen and (max-width: 760px) {
+    .rj-root {
+      column-gap: 0.65rem;
+    }
+
+    .rj-key,
+    .rj-punct {
+      padding-left: calc(var(--rj-indent, 0) * 0.65rem);
+    }
+
+    .rj-val > svg {
+      margin-left: -0.65rem;
+    }
+
+    .rj-text {
+      overflow-wrap: anywhere;
+    }
+
+    .tone-display .rj-text {
+      font-size: 1.4rem;
+    }
+
+    .tone-xl .rj-text {
+      font-size: 1.15rem;
+    }
+
+    .tone-lg .rj-text {
+      font-size: 1rem;
+    }
+
+    .tone-prose .rj-text {
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .rj-job {
+      padding-left: 0;
+    }
+  }
+</style>
