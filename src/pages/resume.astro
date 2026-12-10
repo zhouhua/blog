@@ -8,6 +8,13 @@ import ResumeJsonNode from './_ResumeJsonNode.astro';
 import ResumeSheet from './_ResumeSheet.astro';
 import ResumeSwitch from './_ResumeSwitch.astro';
 
+export const prerender = true;
+
+// SSR 模式下覆盖缓存头，让 Cloudflare 缓存
+if (import.meta.env.SSR) {
+  Astro.response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+}
+
 const resume = getResume();
 const pageUrl = new URL('/resume', Astro.site ?? resume.url).href;
 const jsonLd = {
