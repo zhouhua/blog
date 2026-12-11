@@ -10,9 +10,9 @@ import ResumeSwitch from './_ResumeSwitch.astro';
 
 export const prerender = true;
 
-// SSR 模式下覆盖缓存头，让 Cloudflare 缓存
+// 内容会更新的固定路径，用可校验缓存：浏览器每次 304 校验，CDN 缓存 1 天并后台更新
 if (import.meta.env.SSR) {
-  Astro.response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=86400, stale-while-revalidate=604800');
 }
 
 const resume = getResume();
