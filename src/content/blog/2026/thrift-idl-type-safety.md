@@ -1,6 +1,6 @@
 ---
 title: 用 Thrift IDL 拉齐前后端类型
-description: 用 Thrift IDL 拉齐前后端类型，减少手写 DTO 与对不齐的字段。
+description: 更新用户信息时，id 在路径里，昵称在请求体里。我们把这些约定写进 Thrift，再生成两端代码和文档。
 tags:
   - Thrift
   - TypeScript
@@ -12,37 +12,17 @@ type: post
 date: 2026-04-20 11:32:27
 ---
 
-说到前后端接口契约，很多人会说：这不就是 swagger 写清楚、两边对齐字段吗。是的，不过真正拖垮联调的，往往不是「有没有文档」，而是**同一形状在三处被手写了三遍**——后端 Go struct、前端 TypeScript interface、文档注解或 wiki。字段必填性、命名、枚举稍一漂，问题就堆到联调。我们后来把契约收到 Thrift IDL，再靠生成把类型、客户端、路由和 OpenAPI 拉到同一条链上。
+给修改个人资料的接口加一个头像字段，有几处要改？
 
-对我来说，这套东西解决的不是「IDL 比 JSON Schema 更高尚」，而是把变更入口收成一个：改契约只改一处，编译器和 CI 帮你扫影响面。
+后端接收请求的结构体里要加一个字段，前端也要在 TypeScript 里加一个字段。还得在接口文档里写清楚，是传图片的地址还是图片本身，改昵称的时候要不要把以前的头像一起传过来。
 
-## 旧办法卡在哪
+商量的结果很简单，传图片地址，选填。把这件事用 Go 写一遍，用 TypeScript 再写一遍，最后用中文写一遍，似乎也费不了几分钟。不过三处有一处漏了，前端的代码能编译，后端的代码也能编译，往往要等到两个人开始联调才知道漏了哪一处。
 
-契约不一致最常见。同一字段，一边 `i64`，一边写成 `string`；一边 required，一边当 optional 传。接口一改，要动多处手工代码，还经常有人只改了自己那一侧。
+后来我们就只写一遍。后端本来就在用 [Thrift](https://thrift.apache.org/) 生成 Go 的结构体，所以顺便给这份 IDL 加了点东西，让它也能生成前端的类型、调用接口的代码、后端的路由，以及接口文档。
 
-文档滞后是第二层。手写注解容易漏；文档更新慢半拍时，前端按文档写，线上按代码跑。你以为对齐了，其实对齐的是上周的记忆。
+## 加了点什么
 
-效率上，前端手写调用封装，后端手挂路由和绑定，重复劳动多，还容易漏注册。类型安全缺失时，很多错误要到运行时才爆；重构时影响面全靠人肉搜。
-
-看起来「各写各的更灵活」。翻过来想——灵活的是重复劳动，不是变更速度。
-
-| 痛点 | 表现 | 真正成本 |
-|------|------|----------|
-| 契约漂移 | 字段类型 / 必填性不一致 | 联调返工、线上隐性 Bug |
-| 文档滞后 | 注解漏写、wiki 过期 | 前端按错形状开发 |
-| 手工封装 | client、路由、绑定各写一遍 | 漏注册、路径写错 |
-| 无编译期约束 | 错误拖到运行时 | 重构不敢动、影响面靠猜 |
-
-## 核心理念：一层契约，三份产物
-
-我们的解法很直：以 Thrift IDL 为唯一契约源，脚本生成前端类型与 API 客户端、后端路由骨架、OpenAPI 文档。
-
-- **单一契约源**：接口形状只在 Thrift 里改。
-- **生成优先**：类型 / client、路由骨架、OpenAPI 从 IDL 生成，少手写。
-- **编译期对齐**：前后端共享同一套语义，类型错误尽量在构建期暴露。
-- **文档即产物**：描述写在注解里，文档跟实现一起出。
-
-文件按领域拆：通用 `Result`、分页、时间戳放 common；业务按域分文件。Go / JS namespace 各声明一份即可。业务名在文里一律换成通用例子。
+下面把业务简化成查询和修改用户信息两个接口。分页、时间戳和通用的返回值等放在公共文件里，用户相关的定义单独放在一起。
 
 ```text
 packages/thrift/src/main/thrift/
@@ -54,22 +34,6 @@ packages/thrift/src/main/thrift/
 ├── auth.thrift            # 认证域
 └── ...
 ```
-
-架构上可以记成一条流水线：
-
-```text
-Thrift IDL（唯一真相）
-    │
-    ├─► TS 类型 + API client（前端包）
-    ├─► Go 路由 Register + request struct（服务骨架）
-    └─► OpenAPI 3 JSON → 文档站（Scalar 等）
-```
-
-生成管「形状和挂载」；业务 Handler 仍是手写。这层边界要划清，否则团队会期待「生成出完整业务」，反而失望。
-
-## IDL 里怎么描述 HTTP
-
-Thrift 本身不讲 HTTP。我们用自定义注解补全路径、方法和参数落点：
 
 ```thrift
 namespace go user
@@ -112,7 +76,13 @@ service UserService {
 }
 ```
 
-注解大致这样用：
+单看 `UpdateUserRequest`，很容易知道调用的时候要传 id、昵称，头像可以不传。可是拿着这三个参数，怎么发一个 HTTP 请求呢？
+
+看一下 `updateUser` 上的 `api.put`，才知道应该往 `/user/:id` 发一个 PUT 请求。再看字段上的注解，`api.path` 说明 id 用来替换路径里的 `:id`，`api.body` 说明昵称和头像要放在 JSON 里。如果是搜索接口，写上 `api.query`，参数就拼进查询字符串里。`api.summary` 和 `api.description` 留给文档用。
+
+这些 `api.*` 都是项目里的约定。只在方法上写了 `/user/:id`，却没说哪个字段是路径参数，最好在生成的时候就报错。等到写 handler 的时候手工取一下 id，后端倒是好了，前端生成的请求还是错的。
+
+把这几个约定列在一起看更清楚。
 
 | 注解 | 作用域 | 含义 | 示例 |
 |------|--------|------|------|
@@ -123,61 +93,19 @@ service UserService {
 | `api.get` / `post` / `put` / `delete` | 方法 | HTTP 方法 + 路径 | `api.post="/user/create"` |
 | `api.summary` | 方法 | 短标题 | `api.summary="创建用户"` |
 
-约定写清之后，解析器才能稳定吐出前端 client 和后端路由。注解漏了 `api.path`，路径参数就不会进生成物——这是契约层的问题，不要到 Handler 里「临时补绑」。
+比如现在要把用户 id 从路径里挪到查询字符串，除了把路径里的 `/:id` 去掉，还得把 `api.path` 改成 `api.query`。这件事只改一处定义，下面几个文件里都会有变化。
 
-有人会问：为什么不直接用 OpenAPI 当唯一源？可以。我们当时选 Thrift，是因为后端已经在用 Thrift 生态做结构体生成，HTTP 注解只是扩展；前端再吃同一份解析结果。对你团队来说，选哪种 IDL 不如选「一处维护 + 生成进 CI」这件事本身。
-
-## 前端：类型 + client
-
-脚本解析 service / struct / enum 和 `api.*`，生成两样东西：TypeScript interface（optional 对应 `?`），以及按 service 的工厂函数，内部调统一 `HttpClient`。
-
-生成脚本的骨架大概是这样（示意，不是完整解析器）：
-
-```ts
-// packages/thrift/scripts/generate-api-client.ts
-import fs from 'fs';
-import path from 'path';
-
-interface ServiceMethod {
-  name: string;
-  returnType: string;
-  requestType: string;
-  http?: {
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE';
-    path: string;
-    pathParams: string[];
-  };
-}
-
-function parseThriftService(filePath: string): ParsedService[] {
-  const content = fs.readFileSync(filePath, 'utf-8');
-  // 解析 service、struct、enum
-  // 提取 api.* 注解：method/path、pathParams、query、body
-  // 缺 HTTP 注解的方法应在这里直接失败，不要静默跳过
-  return [];
-}
-
-function generateApiClient(service: ParsedService): string {
-  return `
-export function create${service.name}(client: HttpClient) {
-  return {
-    ${service.methods
-      .map(
-        (method) => `
-    ${method.name}: (request: ${method.requestType}) =>
-      client.${method.http!.method.toLowerCase()}<${method.returnType}>(
-        '${method.http!.path}',
-        request
-      )`,
-      )
-      .join(',\n')}
-  };
-}
-`;
-}
+```text
+Thrift IDL（接口定义）
+    │
+    ├─► TS 类型 + API client（前端包）
+    ├─► Go 路由 Register + request struct（服务骨架）
+    └─► OpenAPI 3 JSON → 文档站（Scalar 等）
 ```
 
-生成出来的类型与客户端：
+## 前端少写了什么
+
+脚本把 struct、enum 和 service 解析出来，先生成类型。前面那个「选填」到了这里就变成了一个问号。
 
 ```ts
 // packages/thrift/src/generated/user.ts
@@ -203,6 +131,50 @@ export interface UpdateUserRequest {
 }
 ```
 
+从定义到这份代码，中间还有一步。拿到 Thrift 的语法树以后，要把方法、参数和注解整理到一起。我把生成请求方法的部分摘出来，省掉了解析器和 import 的生成。
+
+```ts
+// packages/thrift/scripts/generate-api-client.ts
+interface ServiceMethod {
+  name: string;
+  returnType: string;
+  requestType: string;
+  http: {
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    path: string;
+    pathParams: string[];
+  };
+}
+
+interface ParsedService {
+  name: string;
+  methods: ServiceMethod[];
+}
+
+function generateApiClient(service: ParsedService): string {
+  return `
+export function create${service.name}(client: HttpClient) {
+  return {
+    ${service.methods
+      .map(
+        (method) => `
+    ${method.name}: (request: ${method.requestType}) =>
+      client.${method.http.method.toLowerCase()}<${method.returnType}>(
+        '${method.http.path}',
+        request
+      )`,
+      )
+      .join(',\n')}
+  };
+}
+`;
+}
+```
+
+这里有个前提，交给模板的每一个方法都已经找到了对应的 HTTP 方法和路径。检查这件事放在解析的时候比较好办，能报出具体的文件名和行号。等到拼出来一大段 TypeScript，报错的地方就变成了某一个生成文件的第几行。
+
+接下来给每个 service 生成一个函数，传进去一个项目里公用的 `HttpClient`，就可以调这个 service 下面的接口了。
+
 ```ts
 // packages/thrift/src/generated/services/user.ts
 import type { HttpClient } from '@example/api-client';
@@ -218,7 +190,20 @@ export function createUserService(client: HttpClient) {
 }
 ```
 
-业务侧只组装 client，不再手抄路径：
+比如修改昵称，页面里写的就剩下这么几行。
+
+```ts
+const userService = createUserService(apiClient);
+
+await userService.updateUser({
+  id: 123,
+  nickname: '新昵称',
+});
+```
+
+这里有个普通的 HTTP 库不会替我们做的事情。`HttpClient` 得把 123 填到路径里，最后发出去的是 `PUT /user/123`，请求体里只有 `nickname`。也可以让生成器把替换路径的代码都写出来，我们当时把这段公共逻辑放在了 client 里。
+
+把创建 client 的过程也放进来，查询和更新可以共用一份配置。下面假定已经给查询结果补上了具体的 `data` 类型。
 
 ```ts
 import { createApiClient } from '@example/api-client';
@@ -242,13 +227,34 @@ await userService.updateUser({
 });
 ```
 
-路径参数怎么从 request 填进 URL，由 `HttpClient` 按约定处理，须与生成器一致。有人喜欢在生成物里直接拼 URL；我们当时倾向「生成路径模板 + client 统一替换」，少在生成模板里堆字符串逻辑。
+至于生成的类型是不是都可信，还要看原来的定义有没有把信息给够。比如上面两个方法返回的都是 `common_go.Result`，光凭这几个字，生成器怎么知道 `getById` 的 `data` 是个 User？要么给不同的方法定义具体的返回结构，要么另外约定泛型参数怎么取，否则前端拿到的还是一个不知道里面装了什么的 `data`。
 
-这一步真正省掉的，是「每个接口再写一遍 path + 方法 + 请求类型」。编译器能拦住的，就别留到联调。
+还有个例子是 `i64`。上面的示例把 id 生成为 `number`，小数字没问题，超过 JavaScript 的安全整数范围就可能丢精度。所以大整数 id 我更愿意直接约定对外传字符串。等 JSON 已经解析成不准确的数字，再转成字符串就晚了。
 
-## 后端：路由骨架 + Handler
+## 后端少写了什么
 
-我们用 Hertz。生成器输出 `Register`：按注解挂 `GET/PUT`、中间件槽位，真正业务写在 Handler。
+我们用 [Hertz](https://www.cloudwego.io/docs/hertz/) 做 HTTP 服务。前端用来生成请求的那几个注解，后端正好可以拿来注册路由，连中间件挂在哪一级也可以在模板里约定好。
+
+```go
+// go-services/user-service/router_gen.go
+package main
+
+import (
+  "github.com/cloudwego/hertz/pkg/app/server"
+  user "example.com/platform/user-service/biz/handler/user"
+)
+
+func GeneratedRegister(r *server.Hertz) {
+  root := r.Group("/", rootMw()...)
+  {
+    _user := root.Group("/user", _userMw()...)
+    _user.GET("/:id", append(_getbyidMw(), user.GetById)...)
+    _user.PUT("/:id", append(_updateuserMw(), user.UpdateUser)...)
+  }
+}
+```
+
+生成注册函数也可以用同一个 `ParsedService`。下面是模板的写法，`generateRouteGroups` 把前缀相同的路径放在一起，再分别生成每个分组和方法的中间件调用。
 
 ```ts
 // packages/thrift/scripts/generate-go-routes.ts（示意）
@@ -270,28 +276,7 @@ func Register(r *server.Hertz) {
 }
 ```
 
-生成的路由大致如下：
-
-```go
-// go-services/user-service/router_gen.go
-package main
-
-import (
-  "github.com/cloudwego/hertz/pkg/app/server"
-  user "example.com/platform/user-service/biz/handler/user"
-)
-
-func GeneratedRegister(r *server.Hertz) {
-  root := r.Group("/", rootMw()...)
-  {
-    _user := root.Group("/user", _userMw()...)
-    _user.GET("/:id", append(_getbyidMw(), user.GetById)...)
-    _user.PUT("/:id", append(_updateuserMw(), user.UpdateUser)...)
-  }
-}
-```
-
-Handler 里 `BindAndValidate` 绑到生成出的 request struct，再调 service：
+我们把这个文件和真正处理请求的代码分开了。上面的注册函数每次都可以删了重生成，下面这个函数却不能这么干。第一次生成时给它留个空实现，以后再加字段，原来已经写好的业务代码还得留着。
 
 ```go
 func GetById(ctx context.Context, c *app.RequestContext) {
@@ -311,15 +296,47 @@ func GetById(ctx context.Context, c *app.RequestContext) {
 }
 ```
 
-生成管「挂哪条路径、参数怎么进结构体」；业务逻辑仍是手写。Hertz 这边对我们有用的点很具体。中间件按路由分组挂、和生成出的 Go struct 能直接绑、`BindAndValidate` 少一层手工解析。性能对比标准库那一套，我没有在这篇里做压测结论——选型当时是团队栈与生态，不是「一定更快」。
+`GetById` 里通过 `BindAndValidate` 把参数绑定到生成的 `GetUserRequest` 上，再交给业务代码。至于登录的这个人能不能看 123 号用户的资料，查不到这个人应该怎么办，这些事情还是得自己写。
 
-## OpenAPI：从 IDL 推文档，而不是反过来手写
+这一段用 Hertz，主要是原来的项目在用它，路由分组和参数绑定也正好可以接上。这里没有拿同样的接口跟标准库做过压测，不能由此推断换成 Hertz 会快多少。
 
-另有脚本把 Thrift 类型映射到 OpenAPI 3。核心是类型表 + 递归处理 list / 引用 / 枚举，再把 path / query / body 从注解拆进 parameters 与 requestBody。
+## 文档也跟着改
+
+同一份解析结果我们还会再用一次，生成 [OpenAPI](https://spec.openapis.org/oas/latest.html) 文档。比如前面的修改接口，生成出来大致是这样。
+
+```yaml
+/user/{id}:
+  put:
+    summary: 更新用户信息
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [nickname]
+            properties:
+              nickname: { type: string }
+              avatar: { type: string }
+```
+
+这只是请求部分。`:id` 得换成 `{id}`，路径和查询参数进 `parameters`，请求体里的两个字段要合成一个对象放进 `requestBody`。再把通用类型、列表、枚举和返回值的引用处理好，网关就可以直接提供生成的 `openapi.json`，用 Scalar 渲染成能在线试调的文档。内部接口和公开接口要分开发布。
+
+## 从一个字段到一份文档
+
+再往下看一下生成文档的脚本。前面加的头像是字符串，从 Thrift 的 `string` 到 OpenAPI 的 `string`，几乎没什么事可做。换成一页用户列表就不一样了。`list<User>` 自己是个数组，里面每一项要引用已经定义过的 User。再嵌套一层，还是同样的处理办法。
+
+下面是简化过的代码。假定解析的时候已经把 include 的名字解析好，把路径里的 `:id` 换成了 `{id}`，并按前面的约定拆好了参数。例子里的枚举在 HTTP 接口里按字符串传，实际用数字的地方要跟着序列化结果改。
 
 ```js
 // scripts/generate-openapi.js
 const typeMapping = {
+  i16: { type: 'integer', format: 'int32' },
   i8: { type: 'integer', format: 'int32' },
   i32: { type: 'integer', format: 'int32' },
   i64: { type: 'integer', format: 'int64' },
@@ -347,6 +364,7 @@ function convertThriftTypeToOpenAPI(thriftType, structs, enums) {
   if (enums[thriftType]) {
     return { type: 'string', enum: enums[thriftType].values };
   }
+  throw new Error("未定义的类型 " + thriftType);
 }
 
 function generateOpenAPISpec(thriftFiles) {
@@ -374,6 +392,9 @@ function generateOpenAPISpec(thriftFiles) {
         if (field.required) {
           spec.components.schemas[name].required.push(field.name);
         }
+      }
+      if (!spec.components.schemas[name].required.length) {
+        delete spec.components.schemas[name].required;
       }
     }
 
@@ -405,9 +426,7 @@ function generateOpenAPISpec(thriftFiles) {
 }
 ```
 
-`extractParameters` 只收带 `api.path` / `api.query` 的字段；`extractRequestBody` 只收 `api.body`。同一 request struct 里 path 和 body 混用是常态——`UpdateUserRequest` 就是。
-
-生成的文档片段示意（含 GET / PUT 与 schema）：
+这里有两个函数名字很像。`extractParameters` 只取 `api.path` 和 `api.query` 标出来的字段，`extractRequestBody` 则把 `api.body` 的那几个字段重新组成一个对象。整份文档里，前面两个方法会出现在同一个 path 下。截取其中几段对照一下（公共的 Result 和枚举定义略去）。
 
 ```json
 {
@@ -449,7 +468,9 @@ function generateOpenAPISpec(thriftFiles) {
             "schema": { "type": "integer", "format": "int64" }
           }
         ],
+        "responses": { "200": { "description": "Success" } },
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -486,36 +507,24 @@ function generateOpenAPISpec(thriftFiles) {
 }
 ```
 
-文档站由网关静态托管 `openapi.json` + 壳页面。我们用 Scalar 渲染。相对传统 Swagger UI，当时体感是加载更轻、交互更顺；这不是客观评测结论，只是选型记录。静态路径务必 `filepath.Clean`，拒绝 `..` 和绝对路径：
+前端同事想知道头像要不要传，只用看 PUT 的 `required` 里有没有 avatar。想知道查用户信息的时候有没有可能拿不到头像，又得去看 User 的 `required`。这两个地方现在碰巧都是选填的，其实完全可以不一样。
+
+## 把文档放在哪儿
+
+网关只需要提供一个静态页面和一份 JSON。比如只有这两个文件，可以直接把两个地址写出来，免得让请求里的任意路径都对应到磁盘上。
 
 ```go
-func main() {
-  h := server.Default(
-    server.WithHostPorts(fmt.Sprintf(":%d", cfg.Server.Port)),
-  )
-
-  h.GET("/docs/*filepath", func(ctx context.Context, c *app.RequestContext) {
-    requestPath := c.Param("filepath")
-    if requestPath == "" || requestPath == "/" {
-      requestPath = "index.html"
-    } else if strings.HasPrefix(requestPath, "/") {
-      requestPath = requestPath[1:]
-    }
-
-    cleanPath := filepath.Clean(requestPath)
-    if strings.Contains(cleanPath, "..") || filepath.IsAbs(cleanPath) {
-      c.JSON(403, map[string]any{"code": 403, "message": "forbidden"})
-      return
-    }
-
-    c.File(filepath.Join("docs", cleanPath))
+func RegisterDocs(h *server.Hertz) {
+  h.GET("/docs/", func(ctx context.Context, c *app.RequestContext) {
+    c.File("docs/index.html")
   })
-
-  h.Spin()
+  h.GET("/docs/openapi.json", func(ctx context.Context, c *app.RequestContext) {
+    c.File("docs/openapi.json")
+  })
 }
 ```
 
-壳页面可以极薄：
+对应的 `index.html` 很短。
 
 ```html
 <!DOCTYPE html>
@@ -532,11 +541,9 @@ func main() {
 </html>
 ```
 
-文档「永不过期」这话只在一种前提下成立：生成物进 CI，而且有人改 IDL 忘交文件时流水线会红。没有这一步，文档站照样会漂。
+当时选 Scalar，个人感觉打开和试调都挺方便，换成 Swagger UI，前面的脚本也不用改。要注意，页面上的菜单没有放某个内部接口，不代表别人读不到 JSON 里的定义。要分开提供内外两份文档的话，生成时就得把不该公开的接口和类型一起分出去。
 
-## 数据流：从改 IDL 到两边能调
-
-从接口定义到前后端调用，完整链路可以记成：
+## 忘了生成怎么办
 
 ```text
 开发者改 user.thrift
@@ -556,25 +563,20 @@ generate:openapi → openapi.json
 提交（生成物进库）→ CI 再生成并 diff
 ```
 
-日常命令大致是：
+到这里还有个漏洞。以前改了后端可能忘记改文档，现在改了 IDL 也可能忘记重新生成。我们选择把生成的文件一起提交，方便看这次改动影响到了哪些接口，所以在 CI 里要把生成命令重新跑一遍。
 
 ```bash
-# 1. 改契约
-vim packages/thrift/src/main/thrift/user.thrift
-
-# 2. 生成代码与文档
 pnpm run thrift:generate
 pnpm run generate:openapi
-
-# 3. 前端用新类型；后端补 Handler
-# 4. 提交时把生成物一起带上
+if [ -n "$(git status --porcelain)" ]; then
+  git diff
+  exit 1
+fi
 ```
 
-契约先行之后，前后端可以并行：IDL 合入，一边写页面一边写 Handler。沟通从「这个字段到底是什么类型」收成「IDL 里那一行」。
+这样漏交了文件，或者有人嫌麻烦，直接在生成的 TypeScript 里改了一个字段，下次生成后工作目录都会有变化。至于删掉一个老字段会不会影响已经装在用户手机上的 App，重新生成也帮不上忙。新增字段尽量做成可选，确实不兼容的改动就得考虑另开一个版本。
 
-## CI：生成物不同步就红
-
-CI 里再跑一遍生成，然后检查工作区是否干净：
+我们在 CI 里做的事情跟本地是一样的。下面只列出跟生成有关的步骤，前面要先准备好 Node、pnpm、Go 和相应的生成工具，版本也要跟本地一致。
 
 ```yaml
 # .github/workflows/ci.yml（示意）
@@ -585,9 +587,7 @@ jobs:
   verify-thrift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: pnpm/action-setup@v2
-
+      # 省略 checkout、工具安装和依赖准备
       - name: Generate code from Thrift
         run: pnpm run thrift:generate
 
@@ -603,52 +603,16 @@ jobs:
           fi
 ```
 
-有人改了 IDL 却忘交生成文件，流水线直接红。Git hook 里预生成也可以，和 CI 双保险。对我来说 CI 是权威：本地 hook 可以帮人省事，但不能替代远端校验——有人关 hook，没人关 CI。
+本地也可以在 Git hook 里先跑一遍。要是脚本每次都往文件头写一个新的生成时间，或者遍历 map 的次序不固定，明明没人动过 IDL，CI 也会报错。先在同一个目录下连续跑两次，第二次应该一个字都不变。
 
-## 设计上几条约束
+也可以干脆不提交生成的文件，在构建前统一生成。我们愿意多看一点 diff，换来打开一个 PR 就能看到前端的调用、后端路由和接口文档分别会怎么变。
 
-- 命名说人话；字段和接口尽量都有 `api.description`。
-- 通用类型进 common，业务按域拆文件。
-- 破坏性变更优先新 struct / 新方法，而不是偷偷改旧字段语义。
-- 新增字段尽量 `optional`；废弃用注解标出来。
-- 生成可以做增量，但「与 IDL 一致」必须以 CI 为准。
+## 省了多少时间
 
-向后兼容不是口号。新增字段用 optional，旧客户端还能跑；重大变更加 v2 方法，而不是把旧方法的 body 形状偷换成另一套。看起来慢半拍，实际上少一次全站联调事故。
+我们当时统计过一段时间，原来每个月因为类型不一致碰到的联调问题大概有五到八个，后来基本上没有了。一个新接口，从定义到两端能调通，原来要三四十分钟，后来大概十到十五分钟。这里没算实现业务本身的时间，也只是我们团队那段时间的情况。
 
-## 体感上省什么
+这里的十到十五分钟，包括改 IDL、跑生成脚本和把接口挂通。以前文档有时比代码晚一到三天，现在文档跟生成文件在同一个提交里。它能及时反映的是写在 IDL 里的约定。某个 handler 实际多返回了一个字段，或者额外限制了头像地址的长度，如果定义里没写，指望这套脚本自己发现就不现实了。
 
-维护点从「前端类型 + 后端结构 + 文档」收成 IDL 一处。我们当时统计过一段时间（标签是团队内部对照，不是行业基准）：
+回到开头加头像的例子，省下来的那几分钟，我觉得倒是次要的。假如明天把头像从选填改成必填，重新生成以后，刚才那段只改昵称的代码就编译不过去了。以前得靠我自己想起来，还有这么一个地方调用过这个接口。
 
-| 指标 | 传统方式 | Thrift IDL 驱动 | 备注 |
-|------|----------|-----------------|------|
-| 接口定义维护点 | 3 处（前端、后端、文档） | 1 处（IDL） | 减少约 67% |
-| 类型不一致类联调问题 | 每月约 5–8 个 | 基本为 0 | 我们当时观察到 |
-| 新接口「改契约 + 挂通」耗时 | 约 30–45 分钟 | 约 10–15 分钟 | 不含业务实现深度 |
-| 文档相对代码的延迟 | 约 1–3 天 | 跟生成物一起 | 实时同步 |
-
-数字别神话——团队熟练度和领域复杂度会变。拆开看，收益大致落在四层：
-
-1. **编译期**：参数类型、必填字段、枚举值，能在 TS / Go 侧先拦一截；改 IDL 后不兼容的调用点会成片报错，重构影响面可见。
-2. **手写面**：client、路由注册、OpenAPI 注解不再各写一遍；迭代速度取决于「改 IDL + 生成 + 补 Handler」，不是「三处同步」。
-3. **文档**：描述跟着注解走；Scalar 提供在线试调，前端少猜字段。
-4. **协作**：契约合入后可以并行；沟通对象从口头约定收成文件 diff。
-
-对我来说硬收益是：改契约时编译器帮你扫影响面，文档不再靠自觉。
-
-## 坑与边界
-
-**注解约定一漂，生成就漂。** `api.path` / `api.body` 写错不会在解析阶段尖叫得很响时，错误会晚到联调。把校验写进生成器：缺 HTTP 注解的 service 方法直接失败。
-
-**`Result` 泛型在 TS 侧要约定清楚。** Thrift 里若统一 `common_go.Result`，生成端要决定 `data` 怎么收窄到具体 struct；收不好，前端又退回 `any`。
-
-**i64 与 JS number。** 大整数进前端会丢精度。当时我们约定：对外 ID 能用 string 就用 string，或在 client 层对大整数字段做字符串化。别假设「生成完就万事大吉」。
-
-**生成物要不要进库。** 我们进库了，为了 review 能看见 diff、离线可构建。代价是 PR 变吵。另一种做法是 CI 生成、产物不提交——团队要选一边，并写进规范。
-
-**文档站安全。** 静态文件服务是常见入口；路径穿越、把内部草稿 openapi 暴露到公网，都会变成运维问题。内网文档与公网文档要分清。
-
-代价是生成链路要养：注解约定、解析边界情况、CI。接口还在涨、前后端多人并行时，这套比继续靠 wiki 同步划算。接口极少、两人面对面改，硬上整套生成反而重。
-
-下一步如果你也在纠结多处手写类型，先别急着选框架——先问：你们有没有一处权威契约，以及有没有人敢在 CI 里因为生成物不同步而让流水线红掉。
-
-可对照阅读：[Apache Thrift](https://thrift.apache.org/)、[Hertz](https://www.cloudwego.io/docs/hertz/)、[OpenAPI Specification](https://spec.openapis.org/oas/latest.html)。
+当然，这个方便也有代价。上面为了描述一个 PUT 请求加了好几个注解，每多一种写法，前后端和文档的生成脚本都得认识它。要是后端原先没有在用 Thrift，光为了这两个 HTTP 接口，我大概不会从头写这么一套东西。

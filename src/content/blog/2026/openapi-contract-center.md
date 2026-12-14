@@ -1,6 +1,6 @@
 ---
 title: 为什么 API 契约中心该是 OpenAPI，而不是 Thrift
-description: 对外契约该以 OpenAPI 为中心，而不是指望从 Thrift「翻译」出好用的 HTTP 面。
+description: 原来我们从 Thrift 生成 OpenAPI。等到要给 Web、小程序和 iOS 共用一套 HTTP 接口，我想把这个顺序倒过来。
 tags:
   - OpenAPI
   - AsyncAPI
@@ -15,26 +15,56 @@ type: post
 date: 2026-08-25 16:27:34
 ---
 
-[上一篇](/2026/thrift-idl-type-safety)写过：把 Thrift IDL 当唯一真相，再生成前端类型、后端路由和 OpenAPI。那条路能解决「三处手写漂移」。不过后来接上 Web、小程序、原生 App，再叠 WebSocket、上传、流式接口，问题会换一种长出来——**你在用 RPC IDL 描述 HTTP 世界**。路径、multipart、SSE、文档生态，全靠自定义注解硬拧。
+[前面有一篇文章](/2026/thrift-idl-type-safety)，举了一个修改用户资料的例子。用户 id 在 URL 里，昵称和头像在请求体里。我们在 Thrift 的字段上加了 `api.path` 和 `api.body`，再在方法上加个 `api.put`，据此生成前后端代码和 OpenAPI 文档。
 
-这篇换一条决策：**对外契约以 OpenAPI（外加 AsyncAPI）为中心**；共享 JSON Schema 做语义层；服务间 RPC 另开 Protobuf。不绑具体业务，只谈分层、各端怎么接、CI 怎么卡。
+现在稍微改一下需求，头像允许直接上传图片。
 
-## 先说清楚否定的是什么
+原来的 `avatar` 是一个字符串，表示上传完以后图片的地址。现在要收一个文件，其他字段还照常提交，我们可以用 `multipart/form-data`。那在 Thrift 里怎么写呢？当然可以再约定一个注解，告诉生成器这个字段是个文件。然后改前端生成脚本，生成组装 FormData 的代码，改后端参数绑定，再改生成文档的脚本，把它翻译成 OpenAPI 里的 `multipart/form-data`。
 
-不是否定「单一契约源 + codegen」——那一层仍然成立。否定的是两件事：
+写到最后一步我就在想，既然 OpenAPI 本来就能描述这件事，为什么我要先想办法在 Thrift 里描述一遍，再想办法把它翻译回来呢？
 
-1. 用 Thrift 当 HTTP 契约的书写格式  
-2. 指望从 Thrift「翻译」出一份真正好用的 OpenAPI，再给三端用
+## 多维护了一种语言
 
-Thrift 擅长的是结构化 RPC 与跨语言 struct。HTTP 要的是 method、path、query、header、status、media type、multipart、SSE。把后者塞进 `api.get("/user/:id")` 一类注解，等于自建一套 OpenAPI 方言，还少了 Spectral、oasdiff、Prism、各语言生成器那一整圈生态。
+当时选 Thrift 有个很现实的原因，Go 的结构体已经是这么生成的。多写几个注解，顺便把前端的 TypeScript 类型和接口文档也生成了，省了好几份重复劳动。
 
-翻过来想：若真相源已经是 OpenAPI，文档、Mock、breaking 检测、Go / TS / Swift codegen 都站在同一份 spec 上。Thrift 那条「先 IDL 再导出 OpenAPI」，反而是绕路。
+可是后来接入的有 Web、小程序、iOS，除了普通的 JSON 接口，还有上传、流式响应和 WebSocket。对于写客户端的人来说，服务端把一个方法叫作什么其实没多大关系。他得知道文件放在哪个字段里，返回 200 和 400 时分别能读到什么，什么时候应该按 `text/event-stream` 去读。
 
-## 分层：语义、对外、对内
+以刚才的上传为例，在 OpenAPI 里，请求体这一段就可以直接写成这样。
 
-契约不要揉成一个文件。更稳的是三层：
+```yaml
+requestBody:
+  required: true
+  content:
+    multipart/form-data:
+      schema:
+        type: object
+        required: [nickname]
+        properties:
+          nickname: { type: string }
+          avatar: { type: string, format: binary }
+```
 
-![契约三层：语义、对外、对内](./openapi-contract-layers.png)
+要兼容以前传图片地址的客户端，可以在 `content` 里保留 `application/json` 及其原来的定义。服务端当然也得继续接受这种请求。评审的时候，光看这段改动就知道旧的调用方式还在不在。
+
+原来为了少维护几份接口定义，用了一份 IDL。结果每加一种 HTTP 用法，就得维护一套注解的定义、检查和翻译规则。既然文档、Mock 和客户端生成工具最后都能用 OpenAPI，我认为对外的 HTTP 接口直接用它来写更合适。
+
+这里说的是对外提供的接口。假如服务之间原本就在用 Thrift，调用方也直接拿 Thrift 生成的代码发 RPC 请求，根本就没有从 `api.put` 翻译成 HTTP 方法的这一步，也就没有上面这些麻烦。
+
+| 要改的东西 | 以前从 Thrift 开始 | 直接改 OpenAPI 以后 |
+| --- | --- | --- |
+| 给查询接口加分页 | 增加字段和查询参数注解 | 在 parameters 里声明位置、类型和默认值 |
+| 接受文件上传 | 给生成器补充文件和表单的约定 | 在 requestBody 里描述不同媒体类型 |
+| 区分几种错误 | 从统一返回值和注解里提取 | 按状态码分别引用响应结构 |
+| 给客户端试调 | 先把 IDL 转成文档 | 同一份定义交给 Mock 服务和文档站 |
+| 检查删字段的影响 | 先确认转换结果没漏东西，再比较两次生成结果 | 对照两个版本直接看发生了什么变化 |
+
+最后一点我觉得挺重要。一个生成器把 `required` 漏掉了，前后两次都漏，拿生成出来的两份 OpenAPI 去比较，当然看不出这个字段从选填变成了必填。这个时候就算检查都通过了，老客户端发来的请求仍然可能失败。
+
+## 哪些可以共用
+
+![业务类型、对外接口和内部调用的关系](./openapi-contract-layers.png)
+
+查询用户资料的接口返回一份 User，资料修改以后，WebSocket 又推过来一份 User。头像字段加在哪儿？两个地方各写一遍，岂不又回到了最早的问题？所以我会把两处含义确实相同的数据结构提出来，写成 JSON Schema，让 HTTP 和消息的定义分别去引用。
 
 ```text
 packages/contracts/
@@ -48,77 +78,39 @@ packages/contracts/
     └── events/
 ```
 
-原则很短：
+`external/openapi.yaml` 负责把分散在各个业务目录下的 path 组装起来。公共的错误码、响应结构和请求头可以复用，鉴权方式单独用 `securitySchemes` 描述。路径前缀、字段名、时间戳的单位都先照现有客户端实际用的写。比如时间戳原来是秒，不能因为生成器用毫秒比较方便就顺手换掉。
 
-- `schemas/` 定义跨协议共享的业务语义。OpenAPI、AsyncAPI、以后的 Protobuf 都 `$ref` 或生成对齐它，别三份 `User` 各写各的。  
-- 客户端只依赖 `external/`。内部服务边界对 App / 小程序不可见。  
-- 生成物要么提交到 `packages/clients/`，要么只在 CI 生成——全仓选一种，别混。
+WebSocket 用 AsyncAPI。连接地址、怎么认证、可能收到哪些消息，都写在里面。比如一条消息有 `version`、`message_id`、`timestamp`、`type` 和 `payload`，就可以按 `type` 区分几种消息，用 `oneOf` 描述各自的数据。SSE 仍然是个 HTTP 响应，在 OpenAPI 里写明 `text/event-stream`。至于生成的客户端能不能逐条消费事件，还得看具体的工具。
 
-两阶段共用这套分层：阶段一只把 `external/` 做实；阶段二拆服务时，**对外 spec 尽量不动**，再开 `internal/`。
+这里共享的是含义相同的字段。管理后台能查到用户的手机号，公开的用户资料里可能根本就不应该有这个字段，不能因为两边都叫 User 就合成一份。
 
-## 技术选型（按契约类型）
+## 把消息也放进来
 
-| 契约类型 | 推荐描述 | 主要 codegen |
-|----------|----------|--------------|
-| HTTP REST + JSON | OpenAPI 3.0.3 / 目标 3.1 | Go: oapi-codegen；TS: hey-api/openapi-ts；Swift: apple/swift-openapi-generator |
-| multipart 上传 | 写在 OpenAPI | 同上 |
-| SSE | OpenAPI `text/event-stream` | 生成类型 + 手写 stream handler |
-| WebSocket | AsyncAPI 3.x | 各端生成器；或先手写 codec，spec 仍为真相 |
-| 服务间同步 RPC | Protobuf + Connect（阶段二） | buf + connect-go |
-| 服务间事件 | AsyncAPI 或 Protobuf event | 随 MQ |
-| Breaking | oasdiff + Spectral；（proto）buf breaking | CI |
-| Mock / 文档 | Prism / Swagger UI / Scalar | 附加收益 |
+比如用户在手机上换了头像，电脑上同时开着个人资料页。手机发的是 PUT，电脑收到的可能只是一条「用户资料有变化」的消息。它有必要把整个 User 再传一次吗？要是消息里只有一个 id，客户端得再查一次接口，不过查出来的就是当前的数据。要是直接把头像地址带过来，少查一次，客户端却要多考虑先后两次修改的消息顺序。
 
-工具链若对 3.1 支持不齐，可以先钉 **OpenAPI 3.0.3**（比如 oapi-codegen 的兼容面），目标仍对齐 3.1。版本钉死在 `tools.go` / mise / `package.json`，别让本地和 CI 各跑各的。
+这两种约定都说得通，但不能只在文档里写一句「更新成功后推送用户信息」，然后让三个客户端分别猜。比如决定用第二种办法，消息体这一部分可以这样描述。
 
-## 为什么不该以 Thrift 为契约中心
+```yaml
+type: object
+required: [version, message_id, timestamp, type, payload]
+properties:
+  version: { type: integer }
+  message_id: { type: string }
+  timestamp:
+    type: integer
+    description: 消息产生的时间，Unix 秒
+  type: { type: string, enum: [user.avatar.updated] }
+  payload:
+    type: object
+    required: [id, avatar]
+    properties:
+      id: { type: string }
+      avatar: { type: string }
+```
 
-把常见理由摊开：
+这里特意给 `type` 只留了一个取值。另一种消息再写一份，外面用 `oneOf` 把完整的几种消息放在一起。这样判断了 `type`，也就知道后面应该按哪种结构读 `payload`。如果生成工具只生成了一个宽泛的 object，还得补上相应的解析代码。消息重复、乱序和断线以后漏收的问题，描述清楚字段也不会自动解决。
 
-**协议错位。** Thrift 的一等公民是 service method 与 struct；OpenAPI 的一等公民是 HTTP 操作与 media type。上传、SSE、状态码、content negotiation 在 OpenAPI 里是原生字段，在 Thrift 里是注解玩具。注解一多，就等于维护第二份语言。
-
-**客户端矩阵。** 小程序、iOS、Web 要的是「对这份 HTTP/JSON（和 WS JSON）生成 client」。OpenAPI / AsyncAPI 生成器按这个场景长；Thrift 生成器按 RPC 场景长。硬用 Thrift 服务三端 HTTP，最后往往还要再导出 OpenAPI——真相源和消费源分裂。
-
-**生态与门禁。** Spectral 管风格，oasdiff 管 breaking，Prism 管 Mock，文档站直接吃 OpenAPI。Thrift 中心方案里这些都得二次映射，门禁容易变成「脚本绿了，spec 语义却歪」。
-
-**演进时的内外边界。** 拆微服务后，对外仍应是稳定的 HTTP/WS 面；对内才是 Protobuf。OpenAPI 对外、Protobuf 对内，边界清楚。若对外也是 Thrift，要么让 App 吃 RPC，要么继续翻译——两头不讨好。
-
-**「生成 OpenAPI」洗不白书写格式。** 从 Thrift 生成 OpenAPI，文档和 Mock 是赚到了，但人改的还是注解方言，review 和 diff 也不如直接看 YAML path。契约评审时，产品 / 前端 / 客户端更熟悉「这条 GET 返回什么」，而不是「这个 service 方法挂了哪些 api.*」。
-
-对我来说，Thrift 仍适合「本来就是 RPC、且没有厚 HTTP 语义」的内部调用。一旦契约面是浏览器与 App 的 HTTP API，书写格式就该是 OpenAPI。
-
-## 阶段一：单体（或单一 API 进程）怎么落地
-
-### 架构关系
-
-![阶段一：单体上的契约扇出](./openapi-contract-phase1.png)
-
-服务端推荐先降风险，再谈彻底：
-
-- oapi-codegen **先生成 models**；路由注册可继续手写。  
-- 或生成 `ServerInterface`，现有 handler 实现该接口——**第一阶段别用生成代码替换全部路由表**。  
-- WebSocket：AsyncAPI 描述 message；用生成 struct / codec 替换 `interface{}` / 无类型 payload。
-
-### 对外契约建议覆盖
-
-OpenAPI：
-
-- Base path 与现有客户端一致（如 `/api`）  
-- 认证与公共头写进 parameters（如 `Authorization`、`platform`、`appVersion`）  
-- 统一响应与错误码进 `components/schemas`，与后端错误码源对齐，变更必须同步  
-- 路径版本化（如 `/v1/*`）  
-- **按域拆 path 文件**，主 `openapi.yaml` 只做组装与 `$ref`
-
-AsyncAPI：
-
-- WS endpoint、鉴权方式（query token 或 header）写进 spec  
-- 信封字段固定（version、message_id、timestamp、type、payload）  
-- `payload` 用 `oneOf` + 判别字段，编译期区分消息类型  
-- 内嵌业务字段 `$ref` 回 `schemas/`
-
-SSE：在 OpenAPI 里为流式接口预留 `text/event-stream`。阶段一可以只要求 **spec 与生成类型就绪**，运行时 handler 后补。
-
-### 目录与命令
+放到项目里，目录再展开一点就是下面这样。
 
 ```text
 packages/contracts/
@@ -141,19 +133,15 @@ packages/clients/          # 若选择提交生成物
 └── swift/
 ```
 
-根目录统一入口（just / make 均可）：`codegen`、`contract-lint`、`contract-diff`。
+不同工具对 JSON Schema 的支持范围不完全一样。OpenAPI 3.0.3 里的 `nullable: true` 和 3.1 里允许 `null` 的联合类型，表达的意思相近，写法却不同。共享的几份文件最好先拿一个有可空字段、有枚举、有嵌套对象的例子，在用到它的生成器里各跑一遍。
 
-### 开发流程
+## 从哪里开始换
 
-1. **Spec-first**：对外 API 先改 `packages/contracts/`，再改 handler / 客户端。  
-2. **Codegen**：本地与 CI 同一命令。  
-3. **同 PR 闭环**：改 spec → 实现 interface / handler → 切换生成 client → 写清怎么测。  
-4. **Breaking**：对外不允许静默删字段或改类型；oasdiff 不过，PR 必须说明豁免与客户端同步证据。  
-5. **禁止**：客户端单方面「整理」JSON 字段名；多端共用接口时以 spec 为准。
+![同一份接口定义生成服务端和各客户端的代码](./openapi-contract-phase1.png)
 
-### 各端怎么接
+原来已经能生成 OpenAPI，倒是省了不少事。我会先拿生成的文件当初稿，挑一组正在改的接口，对照实际请求和响应校一遍。从这一组开始直接改 OpenAPI，原来的生成脚本就不能再覆盖它了。
 
-**Go 后端**
+Go 这一侧用 oapi-codegen，先只生成类型就可以了。
 
 ```bash
 # 示意：oapi-codegen 生成 models（或 ServerInterface）
@@ -163,9 +151,9 @@ oapi-codegen -generate types,skip-prune \
   packages/contracts/external/openapi.yaml
 ```
 
-Handler 用生成类型做绑定与响应；业务仍在 service 层。和 Gin / Hertz / Echo 的差异，用「只生成 interface + models」消化，避免一次性重写路由。
+原来用 Gin、Hertz 还是 Echo，路由都可以继续用。等几组接口试下来，再决定要不要生成 `ServerInterface`。工具对 3.1 支持不齐的时候，可以先用 3.0.3，特别要留意字段能否为 null 和字段能否省略是两回事。
 
-**TypeScript / 小程序 / Web**
+Web 和小程序可以共用生成的 TypeScript 类型和请求方法。
 
 ```bash
 npx openapi-ts \
@@ -173,63 +161,40 @@ npx openapi-ts \
   -o packages/clients/ts/src
 ```
 
-小程序若不是标准 `fetch`，做一层薄 adapter（比如包 `uni.request`），token refresh 留在中间件；**不要把宿主 API 写进 OpenAPI**。Web 同理：生成 client + 自有 transport。
+不过小程序发请求可能用的是 `uni.request`。这部分和 token 过期以后怎么刷新一样，留给各端自己的请求封装就好。iOS 可以用 Swift OpenAPI Generator 配合 `URLSession`，按模块替换原来手写的模型。已有的 App 发出去以后，用户什么时候升级我们管不了，服务端还得照顾老版本。
 
-**Swift / iOS**
+管理后台也可能用 TypeScript，不过如果它跟面向用户的接口分开发版，能查到的字段又不一样，我宁愿再有一个 `contracts/admin/`，生成命令可以共用，输入的 spec 分开。
 
-用 Apple 的 Swift OpenAPI Generator（SPM 插件）在构建时生成；`URLSession` transport。存量若是 HandyJSON 一类手写模型，按模块替换，别 Big Bang。WS 消息优先生成 `Codable`，往往比先换所有 REST 更划算。
+把常用的几种工具跟要生成的东西放在一起，大致就是这张表。具体选哪个版本，要拿自己的接口试，尤其是文件上传和流式响应。
 
-**管理端**
+| 接口 | 修改的文件 | 生成以后还要自己做的事情 |
+| --- | --- | --- |
+| HTTP / JSON | OpenAPI | Go 用 oapi-codegen 接 handler，TypeScript 用 @hey-api/openapi-ts 接请求封装，Swift 用 Swift OpenAPI Generator 接 URLSession |
+| multipart | OpenAPI 的请求体 | 在各端选文件、处理取消和上传进度 |
+| SSE | OpenAPI 的 `text/event-stream` | 按事件读取，处理重连和中断 |
+| WebSocket | AsyncAPI | 解析消息，处理连接、重试和未知的消息类型 |
+| 服务之间的 RPC | Protobuf | 用 buf 和 connect-go 生成接口，再实现业务和错误映射 |
+| 服务之间的事件 | AsyncAPI 或 Protobuf | 按消息队列的约定处理重复投递和消费进度 |
 
-若管理 API 与 C 端生命周期不同，单独一份 `contracts/admin/` OpenAPI，别混进对外 `external/`。工具链可以复用。
+举个很小的例子，接口里有个 `appVersion` 请求头。这个头叫什么、是不是必传，应该写进公共的 parameters。iOS 从包里取版本，小程序从自己的配置里取版本，就不必各写一份 OpenAPI。类似的，URL 是 `/api/v1/users`，`info.version` 是这次发布的接口定义版本，改了文档里的错别字，不用给线上所有请求换一个地址。
 
-### 迁移：绞杀者，禁止 Big Bang
+## 换到哪儿算换完了
 
-| 步骤 | 内容 | 完成标准 |
-|------|------|----------|
-| 0 | 脚手架 + CI + 共享 ApiResponse/ErrorCode | lint 绿 |
-| 1 | 一个 REST 接口端到端 PoC | 至少一端客户端吃生成类型 |
-| 2 | P0 域（鉴权、上传等）spec 化 | 登录 / 上传走 generated types |
-| 3 | AsyncAPI：WS 消息类型化 | 三端 payload 可判别 |
-| 4 | 其余域分批 PR | 每域删掉对应手写 DTO 镜像 |
-| 5 | 存量扫尾 | 覆盖率目标自定（如 ≥95%） |
+拿一个以前已经上线的接口做试验，我会挑一个有路径参数、会返回业务错误，页面上又真在用的接口。只拿一个永远返回 200 的健康检查去试，很容易以为一切都挺顺利。
 
-从现有 Go dto / 注解生成 OpenAPI 初稿可以（如 swag），但只能当 bootstrap。校对迁入 contracts 之后，注解生成器就不要再当真相源了。
+| 顺序 | 先做什么 | 做完以后看什么 |
+| --- | --- | --- |
+| 1 | 固定工具版本，提取公共响应和错误码 | 本地跟 CI 生成的结果一致 |
+| 2 | 选一个查询接口 | 至少一个客户端可以删掉原来的手写类型 |
+| 3 | 接登录和上传 | 请求拦截、凭证刷新、表单和错误提示仍然正常 |
+| 4 | 换一类 WebSocket 消息 | 三端能识别同一条消息，对未知类型也有处理办法 |
+| 5 | 按业务模块继续换 | 没有第二份还得手工同步的 DTO，旧版本的请求仍能通过 |
 
-### 阶段一常见坑
+新接口直接按新的办法写，老接口可以等到下次改它的时候顺便换。只要规定清楚每个接口现在归谁生成，两套生成脚本并存一段时间倒也无妨。最怕的是同一个接口，Go 这边还在改注解，iOS 那边已经开始改 YAML，两边都觉得另一份文件是生成的。
 
-| 风险 | 对策 |
-|------|------|
-| 路由量大 | 分批；新接口强制 spec；旧接口逐步替换 |
-| 小程序请求 API ≠ fetch | 薄 adapter，不污染 spec |
-| 原生 App 手写模型存量 | 按模块替换；WS 可优先 |
-| 生成器与现有路由风格不合 | 只生成 interface + models |
-| 双写 dto 与 spec | 每域迁完即删手写镜像 |
+拿删除头像这个需求来说，旧版 App 不传 `avatar`，表示只改昵称。新版要是用「不传」表示把头像删掉，类型前后完全一样，oasdiff 也未必看得出来。评审时我会把以前的请求留一份，拿新服务再跑一下。真要改掉旧语义，就另外定义清楚怎么清空头像，或者开一个新版本。
 
-## 阶段二：拆服务后，对外不变、对内 Protobuf
-
-![阶段二：对外不动，对内 Protobuf](./openapi-contract-phase2.png)
-
-客户端仍只吃 `external/openapi.yaml` + `asyncapi.yaml`。新增的是 BFF 后面的事：
-
-- **对外路径与响应包络尽量稳定**，拆分对 App 透明。  
-- BFF 维护唯一对外 OpenAPI；**业务服务不得直接改 external**。  
-- 对内同步：Protobuf + Connect（可用 HTTP/JSON 兼容模式便于调试）。  
-- 事件：AsyncAPI 或 proto event，与 WS 共享 `schemas/` 语义。  
-- **禁止**小程序 / iOS 直接生成 proto client。
-
-版本策略：对外 URL `/v1` + spec `info.version`；对内 `package xxx.v1` + `buf breaking`；BFF 负责内部 v2 到对外 v1 的映射。
-
-过渡顺序：对外不动 → 首个域加 proto → BFF 该域改为 Connect client → 抽事件 spec → 重复，直到单体瘦成 BFF。
-
-## 跨阶段共用约定
-
-- JSON 字段命名与现有后端 tag 一致（常见 `snake_case`）。  
-- 时间戳：与 WS 对齐用 Unix 秒，或在 spec 里显式 `format: date-time`，全仓统一。  
-- 可空：OpenAPI 3.1 的 union null 或 `nullable`，工具链定一种。  
-- 枚举：优先 string enum；若历史是整型，在 spec 里写清映射。
-
-CI 最小集：
+每次改接口，把定义、生成的代码和两端的改动放在一起看。下面是我会放进 CI 的几项检查，前三个是项目自己封装的命令。工具版本也跟项目一起固定下来。
 
 ```bash
 contract-lint    # Spectral
@@ -241,29 +206,22 @@ git diff --exit-code   # 若选择提交生成物
 buf lint && buf breaking --against '.git#branch=main'
 ```
 
-PR 勾选：是否改对外 API/WS → 是否更新 contracts → 是否 codegen → 是否更新各端调用 → breaking 是否通过或已说明豁免。
+Spectral 可以检查约定的写法，oasdiff 拿这次改动跟主分支比较，Prism 可以在服务端还没写好时提供 Mock。要是删掉了旧字段，光看新生成的客户端能编译通过，显然不足以说明老版本还能用。
 
-## 和「Thrift 中心」对照着看
+## 以后拆服务呢
 
-| 维度 | Thrift 为中心 | OpenAPI（+ AsyncAPI）为中心 |
-|------|----------------|-----------------------------|
-| 书写对象 | RPC method + 注解模拟 HTTP | HTTP 操作与 media type 原生 |
-| 多端 client | 弱，常再导出 OpenAPI | Go / TS / Swift 生成器成熟 |
-| WS / SSE / multipart | 注解或旁路 | OpenAPI / AsyncAPI 直接描述 |
-| Lint / breaking / Mock | 自建或二次映射 | Spectral / oasdiff / Prism |
-| 拆服务后 | 对外仍别扭 | 对外稳定，对内 Protobuf |
-| 文档 | 生成物 | 真相源即文档 |
+![拆分服务后，客户端仍然访问原来的接口](./openapi-contract-phase2.png)
 
-「单一真相 + codegen」两边都对。差在**真相用什么语言写**。写给浏览器和 App 的 HTTP API，OpenAPI 更省事；写给服务间的 RPC，Protobuf 更省事。Thrift 卡在中间——对 HTTP 太重注解，对多端生态又不如 OpenAPI。
+假如以后用户资料和图片各自拆成了一个服务，修改资料时，后端可能先调图片服务拿到地址，再去调用户服务。对手机上那个已经发出去的版本来说，它还是往原来的 URL 发一次请求。
 
-## 落地时我会先定的五件事
+这时候我会在 `internal/` 里给内部调用单独写 Protobuf，用 Connect 调用，兼容性用 `buf breaking` 检查。原来对外提供接口的那层服务（BFF）负责把内部的结果组装成原来的响应。内部服务用到了 v2，对外仍然可以是 v1。已经用 Thrift 做内部 RPC 的项目，也没有必要因为对外改用了 OpenAPI 跟着换一遍。
 
-1. `schemas/` 与 `external/` 目录是否分开。  
-2. Go 侧先 models-only 还是直接 ServerInterface。  
-3. 生成物提交还是 CI 生成。  
-4. 小程序 / iOS 的 transport adapter 谁维护。  
-5. oasdiff 失败时的豁免流程（谁批、客户端证据是什么）。
+具体做的时候，可以先把用户资料这一块拆出去。原来 handler 直接调本地函数，改成通过 Connect 调用户服务，其他接口不动。对外的请求和响应各留几组样本，同样的请求分别走老实现和新实现，看看业务上应该一致的字段是不是真的一样。下一步才轮到图片服务。
 
-这五件不定，工具链装得再齐，也会在 PR 上吵成「先改代码还是先改 YAML」。
+这一步也不用等到所有服务都拆完再发版。只要外面那份请求和响应没变，App 甚至可以不知道用户资料现在是从两个服务里查出来的。
 
-对我来说，把契约中心从 Thrift 挪到 OpenAPI。**对外 API 的一等公民本来就是 HTTP（和 WS），描述语言就该长得像它。** 对内 RPC 另说。分层清楚之后，单体和微服务可以共用同一份对外 spec——这才是这条路线真正想买的演进空间。
+内部定义按 `package user.v1` 这样的方式区分版本。某个内部字段已经移到另外一个结构里，BFF 仍然可以把它放回老客户端认识的地方。服务内部产生的事件可以用 Protobuf，也可以用 AsyncAPI 描述，发到手机上的 WebSocket 消息只挑客户端需要的部分。共享字段含义并不意味着可以把 JSON Schema 文件直接拿给 protoc 编译。
+
+我会把几项容易混淆的检查分开看。Spectral 看的是文件写得是否符合约定，oasdiff 和 `buf breaking` 各自比较一对版本，生成后看 Git 的变化是为了防止少提交文件。真正遇到不兼容的改动，还得把哪些旧版本会受影响、过渡期间由哪一层兼容、什么时候可以移除旧接口写在这次改动里。
+
+这么看，前一篇里我最想保留的做法，还是同一个约定只写一遍。至于用户上传一张头像，跟图片服务收到了一个什么样的 RPC 请求，本来就是两个约定。

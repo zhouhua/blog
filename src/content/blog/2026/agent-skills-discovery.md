@@ -1,6 +1,6 @@
 ---
 title: 像发布软件包一样发布 Agent Skills
-description: 在自己的域名上发布发现索引和安装文件，并为每份文件附上校验摘要，让任何 Agent 都能装上。
+description: 把 SKILL.md 发给别人很容易。加了一个脚本以后，安装命令、压缩包和校验值该怎么一起更新？
 tags:
   - AI
   - skill
@@ -12,45 +12,29 @@ type: post
 date: 2026-11-12 18:00:00
 ---
 
-Agent Skill 是一个指令目录，用来教编程 Agent 一套可重复的做法：把某件事做好的约定和检查打包进去，让任何 Agent 都能照着做。有人把做法写下来，别人的 Agent 再把它装上。下面讲怎么发布自己的 Skill，让任何 Agent 都能装到。
+分享一个帮人整理 README 的 skill，最简单的办法是直接把 `SKILL.md` 发给你。你甚至可以把里面的内容复制到对话框里，看看改出来的 README 满不满意。
 
-要让人找得到，在自己的域名上放一份 `.well-known/agent-skills/index.json`。每个 Skill 一条，写下 `name`、`description`、`type`、`url`，以及文件的 `sha256` 摘要。
+后来我给它加了个检查链接的脚本，顺手又把写作规范单独放在一个文件里。你照旧复制了 `SKILL.md`，里面有一句「运行 `scripts/check.py`」，可是你那里哪儿来的这个文件呢？
 
-`npx skills` 会读这份索引。Skill 写在 GitHub 仓库里，安装器和 Claude 的插件市场可以直接从仓库取。发出去的字节放在你自己的域名上，摘要就按这一份来算。形态分三种：单文件、多文件和套装，各有各的处理。安装命令多留几种，因为读者用的工具不一样。
-
-这不是一套新机制。npm 和 RubyGems 一直就是这么做的，只是这次指向一个带着 `SKILL.md` 的目录。
-
-这套步骤本身也可以做成一份 Skill。装上之后，Agent 可以按同样的流程把目录发出去，发现索引和摘要都算在内。
-
-## 用一个 JSON 文件提供发现入口
-
-安装器不用去猜你发布了哪些 Skill。在自己的域名上，按固定路径放一份目录：
-
-```text
-https://skills.example.com/.well-known/agent-skills/index.json
-```
-
-`npx skills` 是 Vercel Labs 开源的安装工具，通过 npm 上的 `skills` 包提供，背后连接 skills.sh 生态。除了 Git 仓库，它也能从带发现索引的域名安装 Skill：
+把整个目录放到 GitHub 上，告诉你仓库地址，问题也就解决了。还有一种做法更像平时装软件包，安装的时候连我的 GitHub 用户名都不用知道，给个域名就行了。
 
 ```bash
 npx skills add https://skills.example.com
 ```
 
-安装器读取索引后，会列出这个域名下的 Skills，供用户选择。也可以直接指定名称，或者安装全部：
+平时装一个 npm 包，我只告诉你包名，至于源代码在哪儿、仓库里还有哪些别的包、下载下来要把哪些文件放到哪儿，都是 npm 去管的。换成 skill，安装器也得知道这些事情。这里用的是 Vercel Labs 的 `skills` 命令，后面说的从域名安装，特指支持这种发现协议的客户端。
 
-```bash
-# 安装指定 Skill
-npx skills add https://skills.example.com --skill readme-guide
+## 一个域名下有什么
 
-# 安装目录中的全部 Skills
-npx skills add https://skills.example.com --skill '*'
+以上面的域名为例（文中的地址都是举例），支持这种发现方式的安装器会到下面这个固定地址去取一份目录。
+
+```text
+https://skills.example.com/.well-known/agent-skills/index.json
 ```
 
-这里要保留完整的 `https://` URL。`owner/repo` 形式会被当作 Git 仓库来源，不能用省略协议的写法代替完整的 `https` 地址。尽量使用域名根地址。附带路径会限定索引查找范围，不应依赖安装器继续回退到根目录。
+这个固定路径沿用了 `.well-known` 的约定。`SKILL.md` 规定的是一项技能本身怎么写，发现索引则负责告诉安装器，这个地址下面有哪几项可以装。两者分开还有个好处，我在同一台服务器上可以发布来自不同仓库的技能，装的人不用记每一份源码的位置。
 
-这种发现机制来自 Cloudflare 提出的开放 RFC，采用 `.well-known/` 固定路径约定，底层 Skill 格式则由 Anthropic 引入。发现格式并不专属于某一家安装器，其他客户端也可以读取索引、解析文件并完成安装。
-
-下面是 discovery `0.2.0` 的结构。域名和名称是例子，`digest` 要换成那份文件真正的 SHA-256。
+比如现在只有一个文件，按 [discovery 0.2.0](https://schemas.agentskills.io/discovery/0.2.0/schema.json) 的格式，目录可以这么写。
 
 ```json
 {
@@ -67,41 +51,33 @@ npx skills add https://skills.example.com --skill '*'
 }
 ```
 
-每个 Skill 有五个字段：
+`name` 用来指定装哪一个，`description` 告诉人和 Agent 这个 skill 是干什么的。剩下三项跟安装有关，去哪里拿文件，拿回来的是个什么文件，以及怎么知道拿到的文件对不对。
 
-| 字段 | 含义 |
-| --- | --- |
-| `name` | 安装器使用的名称 |
-| `description` | 简短说明用途与适用场景 |
-| `type` | `skill-md` 表示单文件，`archive` 表示归档 |
-| `url` | 指向实际发布文件 |
-| `digest` | 该文件的 SHA-256 摘要，格式为 `sha256:<hex>` |
+于是我可以一直往这个域名下面加东西。你只想装其中一项，或者干脆全装上，用的还是同一个地址。这里要带上 `https://`，`owner/repo` 这种写法会被当作 Git 仓库来处理。
 
-安装器下载文件后重新计算摘要，与索引中的值比较。遵循该 RFC 的客户端必须执行验证，并拒绝使用校验不通过的内容。
+```bash
+# 安装指定 Skill
+npx skills add https://skills.example.com --skill readme-guide
 
-这个索引不需要自行增加顶层 `version`、`origin`、`bundles`，也不需要给条目增加 `bundle` 字段。套装由各个成员的普通条目表示。自创一套结构，很容易得到一份人看得懂、安装器却不处理的 JSON。
+# 安装目录中的全部 Skills
+npx skills add https://skills.example.com --skill '*'
+```
 
-## 三种打包形式，三种处理方式
+从域名根目录开始找，是为了让人不用记索引的具体位置。比如我把介绍文章写在 `/blog/readme-guide`，安装包放在 `/artifacts/readme-guide`，前面那条命令用的仍然是 `https://skills.example.com`。把文章地址传进去，有的安装器会从文章所在的路径往下找，就找不到放在根目录下的索引了。
 
-索引中的 `type` 只有两个值，但实际发布时需要区分单文件、多文件和套装。
+这也是我觉得这个约定比较方便的地方。`.well-known` 下面只有一份很小的 JSON，其他文件在哪儿、目录怎么安排都可以自己定。比如一个仓库里同时维护十来个 skill，这次只准备公开其中两个，索引里就只列两个。发布目录里也只放这两个，不能把整个仓库复制过去，指望别人猜不到剩下的地址。
 
-| 形式 | 索引表示 | 下载内容 | 安装方式 |
-| --- | --- | --- | --- |
-| 单文件 Skill | `type: skill-md` | `SKILL.md` | 复制到目标目录 |
-| 多文件 Skill | `type: archive` | 根目录平铺的 `.tar.gz` | 解压到该 Skill 的目录 |
-| 套装 | 每个成员分别建立条目 | 各成员自己的文件 | 分别安装，也可另提供组合归档 |
+| 要交给别人的东西 | 索引里的写法 | 解压或复制到哪里 |
+| --- | --- | --- |
+| 一份独立的 `SKILL.md` | 一条 `skill-md` | 以 skill 命名的目录 |
+| 需要脚本的 `SKILL.md` | 一条 `archive` | 同上 |
+| 三个可以分别使用的 skill | 三条，各写各的类型 | 单独安装时各一个目录，整套解压时用它们的上一级 |
 
-### 单文件：直接发布 Markdown
+一个仓库里恰好只有两个文件，也不能光数文件个数来决定怎么发。比如另一个文件是写给人看的 README，`SKILL.md` 并不依赖它，这个 skill 仍然可以按单文件发布。反过来，脚本引用了上一级目录下的公共模板，光把当前目录打成包也不够。最好换到一个没有源代码的地方，顺着文件里的路径走一遍。
 
-如果目录中只有 `SKILL.md`，索引的 `url` 就直接指向它。安装只涉及一个文件，也可以提供“复制完整 SKILL.md”，让人直接粘贴到正在使用的 Agent 里试用。
+## 多了一层目录
 
-这是最简单的发布形式，不需要额外打包。
-
-### 多文件：把附件一起装进去
-
-如果 Skill 需要脚本、参考表或模板，只复制 `SKILL.md` 就会漏掉依赖。应当把整个 Skill 打包成 `<name>.tar.gz`，并使用 `type: archive`。
-
-归档内的结构应该是：
+现在把开头的脚本和写作规范加回来。索引里的 `type` 要改成 `archive`，`url` 指向打好的 `readme-guide.tar.gz`，解开以后是这个样子的。
 
 ```text
 SKILL.md
@@ -109,13 +85,7 @@ scripts/check.py
 references/style-guide.md
 ```
 
-`SKILL.md` 位于归档根目录，不要再包一层以 Skill 名称命名的目录。安装器会把归档解压到目标 Skill 文件夹，多一层目录就可能让入口文件落在错误位置。
-
-摘要针对整个 `.tar.gz` 文件计算，而不是只针对 Markdown。
-
-归档与摘要最好在同一轮构建中生成。压缩包包含的不只是正文，文件顺序、权限和修改时间，以及 gzip 自身的时间戳都会影响最终字节。同一组源文件打包两次，也可能得到不同摘要。
-
-如果归档和索引必须分开构建，就需要固定这些变量。例如，在 GNU tar 环境下，可以采用下面的方式控制排序、所有者和时间戳，并通过 `gzip -n` 去掉压缩头中的名称与时间戳信息：
+这里很容易习惯性地把 `readme-guide` 这个目录整个压缩一下。可安装器已经给它建了一个叫 `readme-guide` 的目录，再解进去，入口就变成 `readme-guide/readme-guide/SKILL.md` 了。所以打包时要先进去一层。下面用的是 GNU tar。
 
 ```bash
 tar --sort=name \
@@ -125,13 +95,7 @@ tar --sort=name \
     | gzip -n > readme-guide.tar.gz
 ```
 
-### 套装：一个仓库，多个独立 Skill
-
-套装是多个 Skills 的集合，不是一个更大的 `SKILL.md`。
-
-每个成员仍有自己的索引条目，因此用户可以用 `--skill <name>` 只安装其中一个。套装介绍页不需要假装存在一份对应的 `SKILL.md`，可以展示成员列表，并提供组合归档。
-
-组合归档中的各个 Skill 应当并列放在独立目录中：
+反过来，假如我写了三个独立的 skill，想打个包给你一次解压到公共目录里，倒是要把每一层目录都保留下来，否则三个 `SKILL.md` 就重名了。
 
 ```text
 readme-guide/SKILL.md
@@ -139,86 +103,121 @@ code-review/SKILL.md
 test-design/SKILL.md
 ```
 
-它可以一次解压到 Skills 的公共目录，让用户整套安装。单个多文件 Skill 的归档与套装归档，区别就在这一层目录结构。
+在索引里，这三个仍然各有一条记录。有人只想装个写 README 的工具，没必要把代码审查和测试设计也装上。
 
-## 在仓库里维护，在自己的域名上发布
+有时候下载页还会单独提供一个 ZIP。我觉得给人下载的 ZIP 套一层目录倒挺好，否则解开以后，下载目录里平白多出来一个 `scripts`，也不知道是谁的。可这个 ZIP 就不能原封不动地拿给安装器用了。
 
-源文件放在哪里，与安装文件从哪里下载，是两个不同的问题。
+## 明明没改，怎么校验不过
 
-GitHub 仓库承担三项工作：
+再来看刚才略过的 `digest`。它是安装包的 SHA-256，前面加上 `sha256:`。只有一个文件就算那个文件的摘要，有好几个文件就算整个压缩包的摘要。
 
-* 维护版本、审查变更，让 Skill 像代码一样持续改进。
-* 为 `gh skill install` 提供直接读取的来源。
-* 通过仓库中的 `.claude-plugin/marketplace.json` 支持 Claude 插件市场安装。
+有个做法看起来很省事。源码本来就在 GitHub 上，单文件的 skill 直接把 `url` 指向 `main` 分支上的 raw 地址，以后改了一处错别字，别人就能装到最新的版本。
 
-但发现索引中的 `url` 不必指向 GitHub raw 地址。将文件重新托管到自己的域名，有几个实际好处。
+可是如果我只改了错别字，忘了更新索引，接下来所有按索引做校验的安装都会失败。哪怕一个字都没改，上午打了一次包算摘要，下午发布时又打了一次包，光是文件时间、顺序、权限或者 gzip 头里的信息变了，两次的摘要就可能不同。前面打包时特意写了那么多参数，就是为了减少这些差异。
 
-首先，多文件 Skill 需要的是专门构建的平铺归档。GitHub 提供的整个仓库压缩包通常带有外层目录，也可能包含与该 Skill 无关的文件，不能直接替代。
+最省心的办法倒很简单，打一次包，对这个包算摘要，把这个包传上去。源文件仍然放在 GitHub 上做版本管理，发布时可以把每一版放在自己域名下不同的地址，文件都传好了再更新索引。这样即使有人拿到的是缓存里的旧索引，也还有对应的旧文件可以下。单文件固定到某次提交也是同样的道理。
 
-其次，自有域名上的下载请求可以在自己的服务器或边缘日志中观察，方便统计索引访问和文件下载。
+算摘要能检查的是下载的内容和索引是否一致。如果我把一个有问题的脚本打进包里，再认认真真算一遍摘要，它当然也能通过校验。
 
-还有一个更直接的原因，可以对最终发布的文件计算摘要。
+## 让构建脚本算
 
-假设索引指向 `main` 分支上的 raw 文件。发布索引时，内容与摘要一致。随后仓库有了新提交，raw 地址返回了新内容，索引却还保留旧摘要。符合规范的安装器就会拒绝安装，直到索引重新构建。
+前面的 JSON 我特意把摘要空着了。拿着这个例子去改，最容易忘的就是改这串六十四位的数字。其实构建脚本都已经知道最终文件在哪儿了，把这几项一起生成更省事。
 
-固定到提交 SHA 可以保持一致，但不会自动跟随最新版本。跟随分支能拿到新内容，却需要同步更新摘要。
+举个例子，假设发布目录叫 `public`，这一次的文件放到 `artifacts/20261112` 下面。下面用 Node.js 写了个简单的例子，第一项是已经带了脚本的 readme-guide，第二项只有一份 Markdown。
 
-重新托管可以把这几件事放进同一轮构建：
+```js
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
-```text
-读取仓库内容
-    → 写入发布目录，或生成归档
-    → 对最终文件计算摘要
-    → 生成发现索引
+const origin = 'https://skills.example.com';
+const root = 'public';
+const release = 'artifacts/20261112';
+const inputs = [
+  {
+    name: 'readme-guide',
+    description: '整理 README 的安装和使用说明，并检查文中的链接。',
+    type: 'archive',
+    file: 'readme-guide.tar.gz',
+  },
+  {
+    name: 'code-review',
+    description: '按项目的约定审查一次代码改动。',
+    type: 'skill-md',
+    file: 'code-review/SKILL.md',
+  },
+];
+
+const names = new Set();
+const skills = [];
+for (const { name, description, type, file } of inputs) {
+  if (names.has(name)) throw new Error('重复的 skill 名称 ' + name);
+  names.add(name);
+  const relative = release + '/' + file;
+  const bytes = await readFile(join(root, relative));
+  skills.push({
+    name, description, type,
+    url: new URL(relative, origin).href,
+    digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+  });
+}
+
+const dir = join(root, '.well-known/agent-skills');
+await mkdir(dir, { recursive: true });
+await writeFile(join(dir, 'index.json'), JSON.stringify({
+  $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
+  skills,
+}, null, 2));
 ```
 
-这样，索引中的摘要对应的就是你实际提供下载的那份文件。
+例子里把名字和介绍都写在了数组里，实际用时可以直接读各个 `SKILL.md` 文件头里的 `name` 和 `description`。要是仓库里两个不同目录下恰好都有个 `code-review`，构建时就该停下来，不然读者在命令行里只写了一个 `--skill code-review`，到底要装哪一个？
 
-这是一种发布选择，不是协议对自有域名的强制要求。核心原则是对实际交付的文件计算摘要，并控制它与索引的更新关系。
+还有个好处，回过头来看某一次线上安装失败，顺着 URL 能找到那一次构建的文件。拿它跟现在工作目录里的那份比较一下，就知道是在发布之前已经漏了脚本，还是发布之后内容又有了变化。
 
-也要分清完整性与内容审查。仓库里如果进入了错误或恶意内容，重新托管只会忠实地复制它，再生成一个正确摘要。摘要不能替代对源文件的审查。
+## 试着装一遍
 
-## 四种安装方式，各有用途
+我会从发布出去的地址把索引和文件再取回来。比如检查单文件的版本，下面第二条命令的结果应该跟索引里去掉 `sha256:` 的那部分一致。macOS 上可以换成 `shasum -a 256`。
 
-发布页面可以先让用户选择 Claude Code、Cursor 和 Codex，再加上 GitHub Copilot 或 Gemini CLI，再展示对应的安装方式。同一份 Skill 内容可以复用，不需要为每个 Agent 重写一份。
+```bash
+curl -fsSL \
+    https://skills.example.com/.well-known/agent-skills/index.json
+```
 
-命令里的域名、组织名和市场名称都是例子，发布时换成自己的。
+```bash
+curl -fsSL \
+    https://skills.example.com/artifacts/readme-guide/SKILL.md \
+    | sha256sum
+```
 
-### npx skills：从发现索引安装
+多文件的版本就下载索引里写的压缩包，对压缩包算一次，再看看里面有没有多套一层目录。
+
+```bash
+tar -tzf readme-guide.tar.gz
+```
+
+最后用域名装一次，`-a` 指定工具，`-g` 表示装到用户目录。
 
 ```bash
 npx skills add https://skills.example.com \
     --skill readme-guide -a claude-code -g
 ```
 
-这条路径会读取发现索引，找到对应类型的文件，下载并验证摘要，再安装到目标工具。`-a` 指定 Agent，`-g` 表示用户级安装。
+再请 Agent 改一份 README。我会特意在里面放一个已经挪了位置的本地链接，看看它能不能找到那个脚本，把这个链接检查出来。只是问一句「你装了哪些 skill」，即便名字都能答对，也试不出这个问题。
 
-它走完从域名安装的整条路径，适合用来确认发现索引是否正常。
+为什么要强调用域名？因为同一份 skill 还有别的安装方式。比如从 GitHub 仓库直接装，或者在仓库的 `.claude-plugin/marketplace.json` 里配好了插件市场，从 Claude 装。
 
-### Claude 插件市场：适合 Claude 用户与套装
+```bash
+gh skill install example-org/agent-skills readme-guide
+```
 
 ```bash
 claude plugin marketplace add example-org/agent-skills
 claude plugin install readme-guide@example-marketplace
 ```
 
-第一条命令添加市场，第二条安装插件。`@` 后面的 `example-marketplace` 来自仓库 `.claude-plugin/marketplace.json` 中的 `name`，不能根据仓库名称猜测。
+上面 `@` 后面跟的是市场配置里的 `name`。这两种方式都可以绕过刚才那份索引。就算都装成功了，也证明不了域名下的压缩包能用。
 
-这条路径只适用于 Claude。如果一个插件包含多个 Skills，一次插件安装就能交付整套内容。
-
-### gh skill：直接从仓库安装
-
-```bash
-gh skill install example-org/agent-skills readme-guide
-```
-
-它直接从源仓库查找 Skill，不经过发现索引。对希望先阅读仓库内容、再从同一个来源安装的用户来说，这条路径很直接。
-
-这里的安装对象是具体 Skill，套装不能简单当成一个同名 Skill 来处理。
-
-### curl：适合不想额外引入安装器的环境
-
-对于只有一个文件的 Skill，可以直接创建目录并下载：
+还有一种情况，构建镜像的时候只想把文件放进指定的目录，不想再装一个安装器。单文件用 `curl` 就能做，下面还是用最开始的地址举例。
 
 ```bash
 mkdir -p ~/.claude/skills/readme-guide
@@ -228,103 +227,54 @@ curl -fsSL \
     -o ~/.claude/skills/readme-guide/SKILL.md
 ```
 
-对于已经按成员目录组织的套装归档，可以一次解压到公共目录：
+下载压缩包也一样方便，不过解压之前得自己比对摘要、检查目录，`curl` 本身不知道前面那个索引里写了什么。把一份依赖脚本的 skill 更新成单文件时，还要留意以前装的那些脚本会不会留在原处。测试全新安装和测试升级是两回事。
 
-```bash
-mkdir -p ~/.claude/skills
+## 发第二版
 
-curl -fsSL \
-    https://skills.example.com/artifacts/writing-tools-bundle.tar.gz \
-    | tar -xz -C ~/.claude/skills
-```
+第一版只有 Markdown，第二版多了一个脚本。这时候从域名安装的那条命令一个字都没变，反倒是检验前面那套安排的好机会。如果以前给人的是 `curl` 下载单文件的命令，人家再执行一次，很可能照样只得到一个文件。索引里改了 `type`，并不能替那些没读索引的命令补上脚本。
 
-这些命令依赖已有的基础工具，不必另装专门的 Skill 安装器，适合容器构建等场景。不过，直接下载和解压本身不会完成发现索引中的摘要验证。
+所以我会把这三种安装方式各试一次。
 
-四种入口看起来有些重复，实际服务的是不同使用习惯。有人用插件市场，有人信任仓库来源，有人需要带发现与校验的安装器，也有人只想在脚本里调用基础工具。发布方多维护几组命令，就能少让用户为安装方式绕路。
+| 从哪里开始 | 去看什么 | 哪种错误容易被漏掉 |
+| --- | --- | --- |
+| 原来的域名安装命令 | 索引里 readme-guide 对应的新文件 | 把 archive 的摘要算成了 Markdown 的摘要 |
+| 仓库里的安装命令 | 发布分支实际有哪些文件 | 脚本只在生成下载包的时候产生，Git 里没有 |
+| 以前文档里的复制命令 | 下载页有没有跟着换命令 | 仍然只复制一份 Markdown |
 
-## 发布前做四项检查
+还有个容易忽略的区别。拿到新包以后，安装器要是先把原来的目录删掉，里面用户自己放的文件怎么办？要是直接覆盖，已经废弃的模板又会留在目录里。不同安装工具对更新的处理不一定一样，我不会光凭发布成功就告诉别人可以放心覆盖。最好在一个临时目录里装一遍老版本，留一份目录清单，再按文档里的办法升级，跟干净目录里直接安装的结果比较一下。
 
-很多分发问题只会在真正安装时暴露。发布前，应按安装器实际走过的路径检查。
+比如新版本发布以后，有人说 README 改了，链接检查却没跑。我会先请他看一下实际安装目录里有没有 `scripts/check.py`。没有，沿着前面三种来源分别去查。有了，再看入口里写的路径跟实际位置是不是一回事，执行环境里有没有 Python，脚本单独跑能不能得到预期结果。至于 Agent 看了用户的要求以后根本没有选中这个 skill，得回去改名字和介绍，重新打十次包也不管用。
 
-### 检查索引
+这跟发一个 npm 包还真有点像。一个包可以顺利下载、可以正常 import，跟调用它以后得到想要的结果，中间还隔着一次真正的使用。
 
-```bash
-curl -fsSL \
-    https://skills.example.com/.well-known/agent-skills/index.json
-```
+## 到底有多少人装了
 
-确认返回有效 JSON，列出了应该发布的 Skills，也没有混入不应发布的条目。
+下载页上有 Claude Code、Cursor、Codex 几个选项，选完以后可以复制相应的安装命令。要看大家倾向用哪个工具，可以分别记一下点了哪个选项、复制了哪一条命令。如果既有文章页又有独立的下载页，还可以把从哪里点过来的一起记上。手工选中命令复制、直接复制 Markdown、下载压缩包和跳去 GitHub 看源码，也可以分开看。
 
-### 检查文件摘要
+有人点了复制，中途接了个电话，回头把这件事忘了。也有人直接把安装命令贴到团队的文档里，接下来十个人都是从文档里复制的，再也没来过我的网站。拿复制次数去算安装人数，两个方向都可能差得很远。
 
-从索引中选一个 `url`，下载后计算 SHA-256：
+再看服务器日志。查询索引只说明有人来看有哪些东西可以装，同一个客户端接下来有没有去取具体的文件，可以分路径看一下。这里还得把普通爬虫、我们自己做的发布检查和安装器的请求分开。有重试，有缓存，也有人直接从 GitHub 装。即使把日志和前面网页上的操作放到一起，还是不宜给这个数起名叫「安装成功次数」。
 
-```bash
-curl -fsSL \
-    https://skills.example.com/artifacts/readme-guide/SKILL.md \
-    | sha256sum
-```
+## 把这件事也写成一个 skill
 
-将结果与 `digest` 中的十六进制值比较。macOS 可以用 `shasum -a 256` 代替 `sha256sum`。
+如果要把发布的事情也交给 Agent 做，可以把下面这段和仓库地址、发布域名一起给它。
 
-这一步最容易发现“计算摘要的文件”和“实际提供下载的文件”不是同一份的问题。
+> 逐个检查要发布的 SKILL.md 引用了哪些文件。单文件直接发布，有相对路径依赖的打成 tar.gz，保证解压后根目录能看到 SKILL.md。每个 skill 单独列在 /.well-known/agent-skills/index.json 里，用最终下载文件的 SHA-256 生成 digest。发布后按索引逐个下载，核对摘要和目录层级，再从域名安装 readme-guide，拿一份 README 试一下链接检查脚本。
 
-### 检查归档层级
-
-```bash
-tar -tzf readme-guide.tar.gz
-```
-
-对于单个 Skill，`SKILL.md` 应当位于根目录，而不是 `readme-guide/SKILL.md`。多包一层目录，安装后文件就会落得过深。
-
-### 做一次真实安装
-
-```bash
-npx skills add https://skills.example.com --skill readme-guide
-```
-
-确认文件进入目标 Agent 的 Skills 目录，再提出一项它应该处理的任务，观察 Agent 是否加载并使用它。
-
-安装正常只说明分发链路可用。真正触发一次，才能知道 `description` 有没有把适用场景写清楚。
-
-## 在流量到来之前准备统计
-
-发布之后，还需要知道用户选择了哪些 Skill、哪些 Agent 和哪些安装方式。统计应在上线时就准备好，而不是等到有人使用之后再补。
-
-安装入口上可以记录这些操作：
-
-* 点击按钮复制安装命令，并记录目标 Agent 和安装方式。
-* 手动选中并复制命令。
-* 复制完整的 `SKILL.md`。
-* 下载归档。
-* 跳转到 GitHub 源码。
-
-这些事件反映的是人在安装入口上的操作。它们看不到对方是否真的在终端执行了复制的命令，因此还需要另一组信号：索引和文件的 HTTP 请求。
-
-`/.well-known/agent-skills/index.json` 与每个 Skill 的下载地址，都是普通 HTTP 资源。可以在边缘或服务器端依据 `User-Agent` 分类，观察哪些客户端在解析这份索引、请求这些下载地址。
-
-页面交互说明人们在选择什么，请求日志说明哪些内容被实际获取。两组数据应分别看待，不能把埋点准备完成当成已经证明了发布效果。
-
-## 交给 Agent 的说明
-
-前面是给人看的发布步骤。下面这段直接交给 Agent：什么时候动手，按什么顺序做，哪些做法不要碰，做完如何验收。它不负责写某一个 Skill 的正文。
-
-贴进当前对话即可。尖括号换成自己的值。`<origin>` 是带协议、不带路径的域名根地址，例如 `https://skills.example.com`。仓库、发布域名和目标 Agent 也一起告诉它。
+如果不止要发一次，可以把更详细的版本留在仓库里。下面这段是给 Agent 看的，单独复制也能用，所以把文件格式、命令和验收方法都留在了里面。
 
 ````markdown
-当用户要发布、分发或共享 Skills 时，按下面的步骤做：让技能能通过 `npx skills`、`gh skill` 或 Claude 插件市场安装；建立或修复 `.well-known/agent-skills/index.json`；把文件放在自己控制的域名上，并为实际提供下载的字节计算完整性摘要；决定单文件、多文件还是套装；或者给安装行为做统计。也用于纠正一个常见错误：把发现索引指向 raw.githubusercontent.com，而不是指向自己控制的域名。
+把指定仓库里的 Skills 发布到指定域名。先列出要发布的目录、目标 Agent、发布环境和可以验证的安装方式。没有收到上线授权时，只在本地构建和验证，分别说明哪些检查还要等上线以后做。不要重写 Skill 正文。
 
-不要用来编写某一个 Skill 的正文，那是写一份 `SKILL.md`。也不要用来让页面能被 LLM 阅读，那是 `llms.txt` 或 Markdown 内容协商，另一件事。
+下文中的 <origin> 是带 https:// 的域名根地址。<skills-dir> 指目标工具实际读取的目录，测试时用空目录。先把命令里的占位符换成真实值。
 
-按下面的步骤发布一批技能，让编程 Agent 自己找到并装上，不必每次由你递一个地址。机制是固定路径上的一份发现索引。索引做对了，`npx skills`、`gh skill` 和 Claude 插件市场都能解析这些技能。
+### 发布前先核对来源
 
-## 工作流
-
-第 1 到第 5 步前后依赖。第 6 到第 8 步可以单独交付。
+列出仓库里所有候选项，标出哪些可以公开，哪些只在项目内部用。只从待发布清单复制需要的文件。检查 SKILL.md 里引用的脚本、模板和相对链接有没有指到安装目录之外。把依赖的外部命令和版本写在安装说明里。对准备放进公共下载目录的内容，另外看一遍有没有私有配置、凭证和临时文件。
 
 ### 1. 在 Git 仓库里维护每一项技能
 
-每项技能放成 `skills/<name>/SKILL.md`。仓库不是可选项，因为有两条安装路径直接从仓库解析：
+每项技能放成 `skills/<name>/SKILL.md`。如果同时提供下面两条安装路径，需要保留相应的源仓库：
 
 - `gh skill install <owner>/<repo> <name>` 从仓库读取 `SKILL.md`。
 - Claude 插件市场从带有根目录 `.claude-plugin/marketplace.json` 的仓库安装。清单里的 `name` 就是 `claude plugin install <skill>@<marketplace>` 里 `@` 后面的那一段。读清单，不要用仓库名去猜。
@@ -343,15 +293,9 @@ npx skills add https://skills.example.com --skill readme-guide
 
 ### 3. 从自己控制的域名提供文件，并对实际提供的字节计算摘要
 
-这一步最容易被跳过，也最要紧。每一份 `digest` 都要对你实际提供下载的那一份字节计算，并且和提供下载发生在同一处。具体做法：在生成发布文件的那个环节（静态站点构建、CI、一段 shell，或写入对象存储的服务）从仓库取出载荷，写进你自己的发布产物，再对写下的那个文件做哈希。
+这个项目约定从已审查的 Git 版本构建，在同一轮发布里生成安装文件、计算摘要、写索引。把提交号和产物的对应关系记在构建记录里。若源地址指向分支，先复制到发布目录，不能让分支上的下一次提交改变已发布的文件。
 
-把 `url` 指到 `raw.githubusercontent.com`，等于为一份你控制不了交付的字节公布哈希。仓库被强推，或托管方改变 raw 文件的提供方式，已经公布的摘要后面的字节就变了。完整性检查会失败，安装会一直被拒绝，直到你重新构建。
-
-重新托管去掉这个故障，还多一个好处：每次构建都从你自己的副本重算摘要，所以可以跟踪仓库的默认分支，而不必钉死某一次提交。上游推送会在你下一次部署时带上新的、正确的哈希上线。
-
-它买到的是一致，不是对上游内容的免疫。错误的推送会被同样忠实地重新托管并计算摘要。摘要保护的是从你到安装器这一段；仓库里放进什么，仍然要你自己审查。跟踪一条你审查过的分支。
-
-记住这条：源文件放哪里都行；提供下载的文件，和计算摘要，要在同一处完成。
+下载地址按版本区分。先上传文件，核对线上内容，再更新索引。保留旧索引和对应的文件，在缓存失效之前不要清理。在失败重试时复用同一份产物。
 
 ### 4. 做出你要提供下载的归档
 
@@ -365,16 +309,13 @@ npx skills add https://skills.example.com --skill readme-guide
 打包和计算摘要放在同一次里做。`.tar.gz` 里不只有文件内容：成员顺序、当时 umask 留下的权限、嵌入的修改时间、gzip 自己的时间戳，都会让同一份技能打两次包得到不同哈希。一起做，两者就不会不一致。如果两件事可能被拆开（一次构建发布索引、另一次上传归档；CDN 还在提供昨天的压缩包；或者有人要独立复现你的摘要），把这些不确定因素也钉死。GNU tar 的参数在 macOS 上用 `gtar`：
 
 ```bash
-# 平铺、可复现的多文件技能归档
-cd <skill-dir>
-find . -type f -exec chmod 0644 {} +
-# 只有随包发布的脚本才 chmod 0755
+# 在临时发布目录的副本里规范化权限，保留所需脚本的可执行位
 tar --sort=name --owner=0 --group=0 --numeric-owner \
-    --mtime='UTC 2020-01-01' -cf - * \
-  | gzip -n > ../<name>.tar.gz
+    --mtime='UTC 2020-01-01' -C <skill-dir> -cf - . \
+  | gzip -n > <name>.tar.gz
 ```
 
-在技能目录内部运行 `tar`，归档才会是平的。套装则在上一层目录运行同一条命令，让每个 `<name>/` 并列出现在归档根目录。
+套装打包时切换到各个技能的上一级，只列出需要发布的成员目录。
 
 发布出来的目录类似：
 
@@ -435,7 +376,7 @@ agent-skills/testing-bundle.tar.gz
 - `npx skills`：读发现索引。`npx skills add <origin> --skill <name> -a <agent> -g`。去掉 `--skill` 是交互选择，`--skill '*'` 安装全部。
 - `claude plugin`：Claude 的插件市场，也是套装最合适的路径，一次安装拿下整套。先 `claude plugin marketplace add <owner>/<repo>`，再 `claude plugin install <skill>@<marketplace>`。`@` 后面是该仓库 `.claude-plugin/marketplace.json` 里的 `name`，不一定等于仓库名。读它，不要假设。
 - `gh skill`：从仓库安装一项技能。`gh skill install <owner>/<repo> <name>`。套装名不能这么装，因为它不对应某一个技能目录。
-- `curl`：不额外引入安装器，也是唯一一种事先什么都不用装的方式。命令跟着第 4 步的形态走。
+- `curl`：手工安装前先核对来源、摘要和归档内容。下面演示三种文件该放在哪里，解压到空的临时目录验证。
 
 单文件：
 
@@ -449,16 +390,14 @@ curl -fsSL --create-dirs \
 
 ```bash
 mkdir -p <skills-dir>/<name>
-curl -fsSL <origin>/agent-skills/<name>.tar.gz \
-  | tar -xz -C <skills-dir>/<name>
+tar -xzf <name>.tar.gz -C <skills-dir>/<name>
 ```
 
 套装：每一项已经是一个目录，解进 Skills 的公共目录。
 
 ```bash
 mkdir -p <skills-dir>
-curl -fsSL <origin>/agent-skills/<bundle>-bundle.tar.gz \
-  | tar -xz -C <skills-dir>
+tar -xzf <bundle>-bundle.tar.gz -C <skills-dir>
 ```
 
 `mkdir -p` 不能省。目标目录不存在时，`tar -C` 会因为无法进入该目录而失败。这几条直接下载本身不做发现索引里的摘要校验。
@@ -470,8 +409,8 @@ curl -fsSL <origin>/agent-skills/<bundle>-bundle.tar.gz \
 你看不到别人电脑上跑的那条 `curl`，但你能测量自己提供的部分：
 
 - 展示安装命令的地方（文档页、落地页、README）：复制了哪条命令、哪个 Agent、哪种方式，以及 `SKILL.md` 全文复制和跳到源码仓库的点击。
-- 服务器一侧：对 `/.well-known/agent-skills/index.json` 和每个技能 `url` 的请求，按 `User-Agent` 分类。先拆开这些类别再相信总数。打到一份固定路径文件上的「Agent」流量，多数是通用爬虫，不是你关心的安装器。
-- 按来源页面：同一组安装命令出现在不止一个页面时，给每条事件带上来源页面标识。否则你只知道哪项技能被安装，不知道是哪个页面带来的。
+- 服务器一侧：对 `/.well-known/agent-skills/index.json` 和每个技能 `url` 的请求，按 `User-Agent` 分类。先拆开这些类别再相信总数。打到一份固定路径文件上的「Agent」流量，也可能是通用爬虫，不是你关心的安装器。
+- 按来源页面：同一组安装命令出现在不止一个页面时，给每条事件带上来源页面标识。否则你只知道哪项技能的命令被复制，不知道是哪个页面带来的。
 
 ### 8. 验收
 
@@ -479,35 +418,9 @@ curl -fsSL <origin>/agent-skills/<bundle>-bundle.tar.gz \
 - 对同一地址 `curl -fsSL`，得到有效 JSON，列出你打算发布的每一项，没有多出来的。
 - 任选一条，`curl -fsSL <url> | sha256sum` 与公布的 `digest` 一致。摘要算的不是你实际提供的那份文件时，这一步会静静失败。
 - `tar -tzf <name>.tar.gz` 在归档根目录列出 `SKILL.md`，而不是 `<name>/SKILL.md`。
-- `npx skills add <origin> --skill <name>` 能装进目标 Agent 的 Skills 目录。再向 Agent 提一个这项技能该处理的任务，看它会不会加载。这是检验 `description` 有没有写到触发条件的唯一办法。
+- `npx skills add <origin> --skill <name>` 能装进目标 Agent 的 Skills 目录。再向 Agent 提一个这项技能该处理的任务，看它会不会加载。分别记录安装和触发的结果。
 
-## 不要做这些
-
-- 不要把发现索引指向 `raw.githubusercontent.com`，或任何不是由你构建出来的主机。摘要和实际提供的字节会分开，安装会坏。重新托管，并对自己的副本计算摘要。
-- 不要只为躲开 raw URL 的问题去钉死某次提交。重新托管做对了，就可以安全地跟踪默认分支；钉死提交只会让技能变旧。
-- 不要在单个技能的归档里再包一层目录。安装器把平铺归档解进技能目录；`<name>/<name>/SKILL.md` 会让安装失败。
-- 不要为整个套装只写一条发现条目。每一项用自己的名字单独列出。安装器按 `name` 索引。
-- 不要自造 schema 里没有的字段：顶层的 `version`、`origin`，`bundles` 数组，或每项技能上的 `bundle`。多出来的字段安装器不会读。
-- 不要公布一份你复现不了的摘要。把哈希和打包拆开，又留下不确定的压缩包（权限没钉、成员没排序、修改时间是当下的、没用 `gzip -n`），技能没改，你公布的哈希也会对不上你提供的文件。
-- 不要省掉 `digest`。没有完整性哈希，安装器无从校验；损坏或被换掉的载荷会静静装上。
-- 传给 `npx skills` 的只能是带协议的域名根。带路径会把查找限定在该路径下，且不会回退到根；不带协议会被当成 Git 仓库去克隆。传 `<origin>`。
-- 不要只留一种安装命令。多留几种成本很低，差别是读者装上了，还是关掉了。
-
-## 最后检查
-
-1. `/.well-known/agent-skills/index.json` 存在，以 `application/json` 提供，是有效 JSON，每一项都有 `name`、`description`、`type`、`url`、`digest`。
-2. 每个 `url` 都在你控制、并由你构建的域名上，没有 raw 仓库地址。
-3. 每个 `digest` 都与该 `url` 上实际提供的字节一致。
-4. 单文件是 `type: skill-md`；多文件是 `type: archive`，且压缩包是平的；套装里的每一项各有一条，名称在整个索引里唯一。
-5. 至少 `npx skills` 再加上一种从仓库安装的方式（`gh skill` 或 Claude 插件市场）能装成功。
+把结果按每一项技能分别写出来。列出源目录、实际下载地址、安装后的入口位置和验证结果。发现有文件缺失、摘要不一致或安装器不支持时，指出具体是哪一步，不要用另一种安装方式的成功来代替。
 ````
 
-贴进去之后，Agent 按这份说明执行。
-
-## 发布 Skill，不需要另造一套分发系统
-
-Skill 的内容形式比较新，发布方法却很熟悉：一个固定位置的索引、每份安装文件的明确地址，以及客户端在使用前验证的摘要。
-
-先在仓库中维护和审查内容，再按照单文件、多文件或套装的形式交付。让索引描述实际发布的文件，为不同工具提供可用的安装入口，最后用一次真实安装检验整条流程。
-
-做到这些，一份工程经验才从“别人可以读到的文档”，变成了“别人的 Agent 可以安装并采用的方法”。
+至于有多少人用过这个 skill，网站上复制安装命令的次数、服务器上下载文件的次数、真正装好并用它改过 README 的人数，应该是三个很不一样的数字。前两个我还可以埋点、查日志，最后一个光靠这个网站就不知道了。

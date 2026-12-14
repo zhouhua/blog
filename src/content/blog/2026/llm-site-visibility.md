@@ -1,6 +1,6 @@
 ---
 title: 让网站被 LLM 和 Agent 看见
-description: 聊天助手读的是 HTML。编程 Agent 会在 Accept 里要 Markdown。llms.txt 放在这些事情之后。
+description: 在这篇文章的网址后面加上 .md 就能拿到正文。可把原来的网址发给 AI，它怎么知道还有一份 Markdown？
 tags:
   - AI
   - LLM
@@ -12,145 +12,84 @@ type: post
 date: 2026-11-13 09:10:00
 ---
 
-有人把一个 URL 贴进 ChatGPT，或者让 Cursor 去读一篇文档。抓取器拿到的常常不是正文，而是导航、脚本和一堆样板。
+在这篇文章的网址后面加上 `.md`，可以看到[这篇文章的 Markdown 版本](/2026/llm-site-visibility.md)。
 
-读者可以分成两类。编程 Agent 会在请求里写上 `Accept: text/markdown`，Claude Code、Cursor、OpenCode 属于这一类。聊天助手拿的是浏览器拿到的那份 HTML，ChatGPT 就是这样。前一类用内容协商，后一类靠干净的、在服务端渲染的 HTML。`llms.txt` 可以放，但放在这些事情之后。
+其实我写博客用的就是 Markdown，发布的时候 Astro 把它转成 HTML，加上导航、文章目录、上一篇、下一篇等等。等你把网址发给一个编程助手看，有的工具又会把 HTML 转回 Markdown，把刚才加上去的东西尽量去掉。来回折腾了一遍，如果它能直接拿到我写的那份 Markdown，岂不省事？
 
-[Google 的生成式 AI 功能指南](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)说得很直接：AI Overviews 和 AI Mode 用的是搜索自己的排名系统，没有一份必须额外提供的特殊文件。
+给每篇文章多生成一个文件倒是很容易。麻烦的是，我在别的地方贴这篇文章的链接时，总不会每次都贴两个地址，再交代一句，哪个给人看，哪个给 AI 看。
 
-## 先看 robots.txt
+另外，「看见」这个词也有点含糊。我把网址贴到对话框里，请它帮我读一下这篇文章，跟我只问一句「怎么给网站加 Markdown」，希望它在回答里提到这篇文章，差别挺大。前者连地址都有了，直接去取就好了。后者得先知道世上有这么一篇文章，再从很多篇讨论同一件事的文章里选中它。
 
-爬虫被挡在外面，后面的做法都到不了。很多默认配置会禁止 GPTBot、ClaudeBot。
+还有人问，既然我已经把博客生成了 RSS，再提供 sitemap、Markdown 和 llms.txt，这几份东西有什么区别？
 
-要知道每条规则打中的是哪个机器人。OpenAI [写了三个 User-Agent](https://developers.openai.com/api/docs/bots)：
-
-- `GPTBot` 为模型训练爬页面。
-- `OAI-SearchBot` 为 ChatGPT 搜索建索引。
-- `ChatGPT-User` 在对话中途、有人问起某个页面时去抓它。OpenAI 说，`robots.txt` 规则对它可能不适用。
-
-所以禁止 `GPTBot`，离开的是训练数据，挡不住对话中途的抓取。CDN 上还有另一套开关。Cloudflare 可以在边缘挡住 AI 爬虫，这个开关和 `robots.txt` 是分开的。
-
-顺手可以加一行 `Content-Signal:`。这是 [Cloudflare 提出、以 CC0 发布的约定](https://contentsignals.org/)，告诉爬虫：字节取走之后允许做什么。三个信号彼此独立。`search` 用于搜索结果，`ai-input` 用作回答的实时上下文，`ai-train` 用于训练或微调。
-
-```text
-User-agent: *
-Content-Signal: search=yes, ai-input=yes, ai-train=no
-```
-
-取值按你自己的政策来。上面这行的意思是可以引用，不要拿去训练。Cloudflare 托管的 `robots.txt` 默认就是这个方向：允许搜索，不允许训练。这些是偏好，爬虫可以无视。
-
-`Content-Signal:` 不属于 [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html)。严格的 `robots.txt` 测试器会把它标成未知指令。这是警告，不是失败。同一份 RFC 要求爬虫忽略不认识的行，所以文件其余部分仍然有效。把这一行放进 `User-agent: *` 组，范围才是全部爬虫。
-
-## 先做哪几件
-
-| 机制 | 重要程度 | 工作量 |
+| 我手里已经有什么 | 还想知道什么 | 可以去看哪里 |
 | --- | --- | --- |
-| 审计 `robots.txt`，加上 `Content-Signal:` | 关键 | 低 |
-| 干净的、服务端渲染的 HTML | 关键 | 持续做 |
-| `.md` 路由 | 关键 | 路由加内容 |
-| `<link>` 加 HTTP `Link` 头 | 中 | 模板加中间件 |
-| `Accept: text/markdown` 内容协商 | 关键 | 服务器逻辑 |
-| `/llms.txt` | 低 | 静态文件，要挑选 |
-| `/llms-full.txt` | 低 | 静态文件或重定向 |
-| Schema.org / JSON-LD | 间接 | 低 |
-| Agent Skill 和发现索引 | 有做法可以分享时才高 | 中 |
-| 对 AI 端点做服务端统计 | 运维项 | 中 |
+| 博客地址 | 最近更新了哪些内容 | RSS |
+| 网站域名 | 有哪些网页可以抓取 | sitemap |
+| 一篇文章的地址 | 能不能只拿到正文 | 内容协商或者 `.md` |
+| 一个很模糊的问题 | 网站上哪几篇文章可能跟这个问题有关 | 有介绍的目录，比如 `llms.txt` |
+| 一套准备安装的做法 | 怎么把说明和依赖都拿到 | Agent Skills 的发现索引 |
 
-## 聊天助手读的是 HTML
+拿到一篇文章的地址，是这里面最好验证的一种情况，就先从它说起。
 
-聊天助手读的就是访客拿到的那份 HTML。内容要在服务端渲染。不执行打包脚本的抓取器，看到的就是响应里的东西。如果那是一个空的 `<div id="root">`，模型读到的就是它。
+## 同一个地址
 
-用真正的语义。一个 `<h1>`，标题层级按顺序。正文放进 `<main>` 或 `<article>`，导航和页脚放进各自的地标。链接用真正的 `<a href>`，不要把点击处理绑在 `<div>` 上。Agent 靠标题和链接决定下一步抓什么。它跟不了的按钮就是死路。
+可以在终端里试一下，下面两个请求的地址完全一样。
 
-`<head>` 要轻。抓取器按预算读。Claude Code 的 WebFetch 会先把页面转成 Markdown，再读转换结果。转换丢掉标签和属性，所以 SVG 路径和 class 名不占额度，但 `<style>` 和 `<script>` 里面的文本会留下来。一大段内联样式排在第一个标题前面，正文就挤不进去。Agent 放弃沉重的页面之后，读到的是搜索摘要，或者别人对你的转述。
-
-表格保持为表格，代码放在 `<pre><code>` 里。你自己不提供 Markdown 时，Claude Code 和 [Cloudflare 的转换器](https://blog.cloudflare.com/markdown-for-agents/) 也会把 HTML 转成 Markdown。
-
-已有的结构化数据要和可见文本一致。JSON-LD 仍然有用的地方在后面。
-
-不要在页面里藏一段只有 AI 能看见的提示。想要 Markdown 的客户端会用 `Accept` 来要，其余的只是读页面。
-
-## `.md` 路由
-
-清单上其他东西都是指针。这些指针指向的，就是每个页面的 Markdown。
-
-[llmstxt.org](https://llmstxt.org/) 建议：有用的页面在同一 URL 后面加上 `.md`。`example.com/blog/my-post` 就有一个孪生地址 `example.com/blog/my-post.md`。站点根或索引页是 `/index.md`。
-
-HTML 里大量是导航和脚本。Markdown 把这些拿掉，上下文里剩下的是正文。HTML 如果已经干净、有语义，这个差距会小很多。HtmlRAG 还指出另一面：标题、表格这类结构，剥成纯文本之后会丢。所以 `.md` 路由解决的是样板太重，不是「Markdown 天生更好」。
-
-每个页面维护两份，内容会漂。HTML 更新了、Markdown 端点忘了，读到的就是旧信息。自动转换，或者从同一份来源提供。
-
-```typescript
-// /blog/:slug 的路由处理
-export async function handleRequest(request: Request) {
-  const url = new URL(request.url);
-  const post = await getPost(url.pathname);
-
-  // 同一路径加上 .md 后缀时提供 Markdown
-  if (url.pathname.endsWith('.md')) {
-    return new Response(post.markdownContent, {
-      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
-    });
-  }
-
-  return renderHTML(post);
-}
+```bash
+curl -i https://zhouhua.site/2026/llm-site-visibility
+curl -i -H 'Accept: text/markdown' https://zhouhua.site/2026/llm-site-visibility
 ```
 
-[Vercel 的实现指南](https://vercel.com/blog/making-agent-friendly-pages-with-content-negotiation)讲了内容以富文本存在 CMS 里时，怎样在路由里即时转成 Markdown。内容本来就是 Markdown，可以直接提供源文件。
+第一个请求拿到的是网页，第二个请求多带了一个 `Accept`，告诉服务器希望拿到 Markdown。服务器看了一下，正好有这么一份文件，就把它返回了。
 
-## 怎样告诉客户端有 Markdown
-
-同一件事，用两种方式告诉两类客户端。
-
-HTML 的 `<link>` 放在 `<head>` 里，处理 DOM 的爬虫能读到：
-
-```html
-<link
-  rel="alternate"
-  type="text/markdown"
-  href="/blog/my-post.md"
-/>
-```
-
-发现 RSS 和备用语言版本用的是同一机制。`rel="alternate"` 从 HTML4 起就在 [WHATWG 规范](https://html.spec.whatwg.org/multipage/links.html#link-type-alternate)里，`text/markdown` 自 [RFC 7763](https://datatracker.ietf.org/doc/html/rfc7763) 起是注册过的 MIME 类型。
-
-HTTP `Link` 头语义相同，正文还没读就能看见。有些 Agent 不解析 HTML，只读响应头：
-
-```text
-Link: </blog/my-post.md>; rel="alternate"; type="text/markdown"
-```
-
-中间件里一行可以盖住所有页面：
-
-```typescript
-function addMarkdownLink(request: Request, response: Response) {
-  const url = new URL(request.url);
-  response.headers.set(
-    'Link',
-    `<${url.pathname}.md>; rel="alternate"; type="text/markdown"`
-  );
-  return response;
-}
-```
-
-两个都放。标签接住读 DOM 的，头接住不读正文的。
-
-## 内容协商
-
-`Accept: text/markdown` 是用 HTTP 自己的方式提供 Markdown。它服务的是会写这个头的编程 Agent。聊天助手通常不写这个头，所以内容协商替不了干净的 HTML。
-
-谁在发送这个头，会变。2026 年 2 月 [Checkly 测过一批编程 Agent](https://www.checklyhq.com/blog/state-of-ai-agent-content-negotation/)：Claude Code、Cursor、OpenCode 会要 Markdown；OpenAI Codex、GitHub Copilot、Gemini CLI、Windsurf 当时不会。Anthropic 的文档写明，Claude Code 的 WebFetch 会带上优先 Markdown 的 `Accept`。名单以你自己的请求日志为准，不要背一份过期的清单。
-
-[内容协商](https://www.rfc-editor.org/rfc/rfc9110#section-12)从 HTTP/1.1 起就是 Web 的一部分。浏览器要 HTML、API 客户端对同一 URL 要 JSON，靠的就是它。扩展到 Markdown，客户端发送：
+HTTP 本来就有[内容协商](https://www.rfc-editor.org/rfc/rfc9110#section-12)的机制。客户端还可以把几种能接受的格式都列出来，排个优先级。
 
 ```text
 Accept: text/markdown, text/html;q=0.9
 ```
 
-服务器能给 Markdown 就给 Markdown，否则给 HTML。同一 URL，同一内容，不同表示。`Vary: Accept` 告诉 CDN 把它们分开缓存。
+这里 Markdown 的权重默认是 1，HTML 是 0.9。如果把这两个值调过来，服务器就应该优先返回 HTML。所以判断的时候光看看 `Accept` 里有没有 `text/markdown` 是不够的。
 
-和 `Link` 头、`.md` 地址合在一起，一个处理函数覆盖三种：
+我给这个博客定的规则是，没特别说要 Markdown 的（包括只写了 `*/*` 的），照常给网页。明确要了 Markdown，而且[优先级](https://www.rfc-editor.org/rfc/rfc9110#section-12.4.2)不低于 HTML，就给 Markdown。比如只接受 `application/json`，这两种格式都不合适，就回 [406](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.7)。
+
+还有个容易漏掉的地方。前面特意让两个请求用了同一个网址，CDN 要是只按网址缓存，刚好第一个访问的是个编程助手，接下来的人用浏览器打开，看到的可能就是 Markdown 源码了。所以两种响应都带上 `Vary: Accept`，还要确认用的 CDN 实际上会把它们分开缓存。
+
+这个站的[格式选择](https://github.com/zhouhua/blog/blob/main/src/lib/negotiate-markdown.ts)和[请求处理](https://github.com/zhouhua/blog/blob/main/src/edge/markdown-negotiate.ts)是分开的。文章在构建时就[生成了 Markdown](https://github.com/zhouhua/blog/blob/main/src/pages/%5B...slug%5D.md.ts)，取出标题和正文就可以了，连文件头里那一堆配置也不用给。如果文章存在 CMS 里，可以参考 [Vercel 的做法](https://vercel.com/blog/making-agent-friendly-pages-with-content-negotiation)，在请求时转换。
+
+## 我自己提供的 Markdown
+
+拿本站的例子来说，Astro 的内容集合已经把文章的文件头和正文拆开了。所以 `[...slug].md.ts` 和原来的文章路由几乎可以共用同一段取数据的代码。下面是其中生成响应的部分。
+
+```ts
+import type { APIRoute } from 'astro';
+import { getCollection, getEntry } from 'astro:content';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('blog');
+  return posts.map(post => ({ params: { slug: post.id } }));
+}
+
+export const GET: APIRoute = async ({ params }) => {
+  const slug = params.slug;
+  const post = slug ? await getEntry('blog', slug) : undefined;
+  if (!post) return new Response('Not found', { status: 404 });
+
+  const body = post.body?.trim() ?? '';
+  const markdown = ['# ' + post.data.title, body].join('\n\n').trimEnd();
+  return new Response(markdown + '\n', {
+    headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+  });
+};
+```
+
+标题原来写在文件头里，去掉文件头时得把标题加回来。图片又是另外一回事。比如源文件里写着 `![](./foo.png)`，构建 HTML 时，Astro 可以把图片压缩一下，换个名字，再把最终地址写到网页上。直接返回 Markdown 原文可没有这一步。站点如果只发布了处理过的图片，这个链接就找不到文件了。本站这段代码直接取正文，所以要看文章里的图，还是网页那一份更可靠。
+
+类似的还有嵌进去的演示。比如我写一个性能比较的小工具放在文章里，网页上点一下就能看到自己的测试结果。源码里只有一个 iframe，把这行代码交给模型，并没有把我在浏览器里看到的数字也交给它。所以我更愿意在正文里把这个实验是怎么做的、哪些数据是举例、还有哪些得自己跑一遍说清楚。
+
+## 怎么选一份返回
+
+如果用普通的请求处理函数来写，可以把上面的逻辑和网页放到一起。下面假定只处理文章路由，两种内容都已经生成。为了看清楚几个容易出错的分支，我把 `Accept` 的处理也放进来了。这个例子按匹配范围从具体到宽泛选权重，比本站目前用的简化版多处理了一种情况。
 
 ```typescript
 type AcceptEntry = { type: string; q: number };
@@ -197,7 +136,11 @@ function hasExplicitType(entries: AcceptEntry[], candidate: string): boolean {
 }
 
 // markdownContent 和 htmlContent 在别处生成：渲染器、CMS 或静态构建
-export async function handleRequest(request: Request) {
+export async function handleRequest(
+  request: Request,
+  htmlContent: string,
+  markdownContent: string,
+) {
   const url = new URL(request.url);
   const isMdUrl = url.pathname.endsWith('.md');
   const htmlPath = isMdUrl ? url.pathname.replace(/\.md$/, '') : url.pathname;
@@ -229,7 +172,7 @@ export async function handleRequest(request: Request) {
     });
   }
 
-  if (hasExplicitType(accept, 'text/markdown') && mdQ >= htmlQ) {
+  if (htmlQ === 0 || (hasExplicitType(accept, 'text/markdown') && mdQ >= htmlQ)) {
     return new Response(markdownContent, {
       headers: {
         'Content-Type': 'text/markdown; charset=utf-8',
@@ -249,21 +192,93 @@ export async function handleRequest(request: Request) {
 }
 ```
 
-两件事要单独说。
+例如 `Accept: text/html;q=0, */*;q=1`，后面的星号看起来什么都能接受，可前面又专门排除了 HTML。对于 HTML 应该先取更具体的那一项。这也就是上面为什么单独判断了一次 `htmlQ === 0`。两种格式都不能接受时前面已经返回了 406，走到这里，剩下能给的只有 Markdown 了。
 
-两种格式都不要时，返回 [`406 Not Acceptable`](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.7)。默默换成另一种更糟。客户端要的是 `application/json`，你却给了 HTML，错配不会在边界被抓住，而是稍后某个解析器被一堵标签噎住。406 让客户端改要别的东西。
+如果请求头的参数里还有带引号的字符串，或者要支持很多种媒体类型，就不必继续往这段简化的代码里加分支了，找一个能处理完整 HTTP 语法的库更省事。
 
-比较 [q 值](https://www.rfc-editor.org/rfc/rfc9110#section-12.4.2)，不要对 `Accept` 做子串匹配。`Accept: text/html, text/markdown;q=0.5` 的意思是 Markdown 可以收，真正要的是 HTML。看成「客户端要 Markdown」，浏览器会得到一坨原始 `.md`，把 HTML 放在前面的 Agent 会得到被剥掉的 Markdown。`qualityFor` 比较的是偏好分数，q 更高的格式胜出。
+自己测试时我会把预期结果跟请求头放在一起。除了通常用浏览器打开网页、明确要求 Markdown 这两种情况，剩下几行倒更容易发现问题。
 
-[acceptmarkdown.com](https://acceptmarkdown.com) 就查这几件事：会不会对 `Accept: text/markdown` 返回 Markdown，有没有 `Vary: Accept`，不支持的类型会不会返回 406，会不会尊重 q 值。
+| Accept | 这个例子的结果 |
+| --- | --- |
+| `*/*` | HTML |
+| `text/html, text/markdown` | Markdown，两边同分时本站优先给明确指定的 Markdown |
+| `text/markdown;q=0.5, text/html` | HTML |
+| `text/html;q=0, */*;q=1` | Markdown |
+| `text/markdown;q=0, text/html;q=0` | 406 |
+| `application/json` | 406 |
 
-内容协商不要求客户端事先知道这个站点。任何发送正确头的 Agent，都能从符合规范的服务器拿到 Markdown。这是 HTTP 在做它被设计来做的事，不依赖一份新的文件格式。
+这张表只适用于没有后缀的文章地址。直接去取 `.md` 文件，我会把它当作已经选定了格式，沿用原来的静态文件地址就可以了。举个例子，前面的 `qualityFor` 可以单独测，不用真的起一个网站。
 
-Google 把给机器人提供不同内容标成[伪装](https://developers.google.com/search/docs/essentials/spam-policies#cloaking)。要分开的是：同一 URL、同一内容、不同格式，并用 `Vary: Accept` 声明。这和给机器人一整篇不同的文章不是一回事。`Accept: application/json` 对 `Accept: text/html` 一直就是这样工作的。
+```ts
+const accept = parseAccept('text/html;q=0, */*;q=1');
+console.assert(qualityFor(accept, 'text/html') === 0);
+console.assert(qualityFor(accept, 'text/markdown') === 1);
+```
 
-## `llms.txt` 放在后面
+还有一个选择是直接把 HTML 转成 Markdown。[Cloudflare 介绍过他们的转换办法](https://blog.cloudflare.com/markdown-for-agents/)。假如网站上所有的内容都是富文本，我觉得这样做挺自然。像这个博客，明明已经有一份写好的源文件，再把生成的网页逆向转换一遍，表格、代码缩进和脚注反倒还得重新检查一次。
 
-`llms.txt` 是放在站点根上的一份 Markdown，给 AI 一张你认为值得读的地图。格式在 [llmstxt.org](https://llmstxt.org/)。2024 年由 Answer.AI 的 Jeremy Howard [提出](https://www.answer.ai/posts/2024-09-03-llmstxt.html)。故意做得很小：一个写站点名的 H1，一段 blockquote 摘要，然后是带注释链接的 H2 小节。
+## 谁会来要
+
+既然只要加一个请求头就行了，所有的 AI 都会加吗？[Checkly 在 2026 年 2 月做过一次测试](https://www.checklyhq.com/blog/state-of-ai-agent-content-negotation/)，当时 Claude Code、Cursor、OpenCode 会，Codex、GitHub Copilot、Gemini CLI、Windsurf 不会。工具更新得这么快，我觉得记住这份名单没多大用，反正每次请求里都已经告诉我了。
+
+所以我还是给 HTML 留了两个提示。一个放在网页的 `head` 里，跟以前告诉浏览器这个网站有 RSS 的方式一样，另一个放在 HTTP 响应头里，连网页都不用解析就可以看到。
+
+```html
+<link rel="alternate" type="text/markdown" href="/2026/llm-site-visibility.md">
+```
+
+```http
+Link: </2026/llm-site-visibility.md>; rel="alternate"; type="text/markdown"
+Vary: Accept
+```
+
+当然客户端也可以一个提示都不看，直接读 HTML。假如我把正文放到一个接口里，等浏览器执行完 JS 再去请求，那些只读 HTML 的工具，拿到的很可能就是一个空的 `<div id="root">`。所以即使做了前面这些事情，打开网页源代码，还是应该能直接读到文章，看到标题、表格、代码和能继续访问的链接。
+
+## 只拿到 HTML 呢
+
+我喜欢拿一篇有目录、有示例、有好几个外链的长文章做这个试验。不开浏览器，直接把返回的 HTML 存下来，搜一个只出现在正文中间的词。找不到的话，先看看它是不是在另一个接口的响应里。搜到了也得看一眼前后文，有时候搜到的是塞在脚本里的初始化数据，真正放文章的地方还是空的。
+
+对写 HTML 的人来说，下面两段在浏览器里可以做得一模一样。
+
+```html
+<div class="title">演示</div>
+<div onclick="openDemo()">在新窗口试一下</div>
+```
+
+```html
+<h2>演示</h2>
+<a href="/projects/es-toolkit-benchmark">在新窗口试一下</a>
+```
+
+不执行 JS，第二段仍然读得出来这里是个小标题，下面有个地址可以接着访问。再比如导航用 `nav`，正文放到 `main` 里的 `article`，代码用 `pre` 和 `code`，表格保留表头和单元格。要是全部抽成纯文本，原来一行里的「4,767,360」到底是哪个库、哪个函数跑出来的，恐怕就得靠猜了。
+
+还有些页面，打开挺快，查看源代码，第一个标题之前却有很长一段样式、脚本和重复的导航。不同的抓取工具做清理、转换和截断的顺序不一定一样。能在浏览器里瞬间跳过的内容，换成有字数限制的工具就有可能占去大半篇幅。直接看看转换结果里还有没有最后一个小标题，比只比较 HTML 和 Markdown 各有多少 KB 有用。
+
+这里用的 [`rel="alternate"`](https://html.spec.whatwg.org/multipage/links.html#link-type-alternate) 和 [`text/markdown`](https://datatracker.ietf.org/doc/html/rfc7763) 都是已有的约定。读者自己表示想要哪种格式，正文应该是同一篇。我不会专门判断来的是不是机器人，再给它另写一套内容。[Google 对 cloaking 的说明](https://developers.google.com/search/docs/essentials/spam-policies#cloaking)里也讲了按访问者身份提供不同内容的问题。
+
+## 我愿意让谁看
+
+说到这里，还有个容易混淆的地方。我愿意让你把文章发给 ChatGPT 帮你读一下，也希望有人搜索相关问题时能找到这篇文章，是不是意味着我也同意把文章拿去训练模型？
+
+看一下 [OpenAI 对几个抓取工具的说明](https://developers.openai.com/api/docs/bots)，这几件事连用的 User-Agent 都不一样。`OAI-SearchBot` 用于搜索，`GPTBot` 用于训练，`ChatGPT-User` 可能是某个人在对话里要求它打开这个网址。最后这一类用户主动发起的访问，未必适用 `robots.txt` 里的规则。
+
+我在本站的 [robots.txt](/robots.txt) 里写了这么几行。
+
+```text
+User-agent: *
+Allow: /
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+```
+
+最后一行用的是 [Content Signals](https://contentsignals.org/) 的约定。它表达了我的意愿，至于对方是否照做，我控制不了。这一行也不在 [robots.txt 的标准](https://www.rfc-editor.org/rfc/rfc9309.html)里，有的检查工具看到会报一条警告。反过来，如果本来希望别人能读到，结果请求连网站都没到，还得看看 CDN 上有没有另外开了拦截爬虫的规则。
+
+## llms.txt 有用吗
+
+这个博客也有一份 [llms.txt](/llms.txt)。跟 [Jeremy Howard 最初的提议](https://www.answer.ai/posts/2024-09-03-llmstxt.html)稍有不同，我没有精选几篇文章，直接把博客按年份排了个目录。每篇文章一行，带一小段介绍，链接指向 Markdown 版本。发新文章的时候顺便[生成一下](https://github.com/zhouhua/blog/blob/main/src/lib/llms-txt.ts)，倒也不费事。
+
+假如想让 AI 帮我找一篇以前写过的文章，又记不得标题了，我可以直接把这份目录发给它。至于我只给它一个域名，它会不会自己来找这份文件，就很难说了。[Google 的说明](https://developers.google.com/search/docs/appearance/ai-features)里也没有把提供这份文件作为出现在 AI 搜索结果里的条件。
+
+要是做一个文档站，我反而会把这个目录做得短一些。比如一个库有几十个版本，每个版本都有一份很长的 API 文档。从使用者的角度看，首页最好先告诉我现在应该从哪儿开始，老版本在哪里。按 [llmstxt.org](https://llmstxt.org/) 的写法可以很简单。
 
 ```markdown
 # My Project
@@ -280,115 +295,59 @@ Google 把给机器人提供不同内容标成[伪装](https://developers.google
 - [Changelog](https://example.com/changelog.md): Recent updates
 ```
 
-要挑选。sitemap 列出每个 URL，`llms.txt` 只列值得读的页面，按主题分组，每个链接一行说明。链接指向该页的 `.md` 版本。从页面和文档链到这个文件，否则 Agent 不知道它在哪。只保留普通链接和描述，不要写成指令。一份写给 LLM 的文件，同时也是提示注入的表面。
+把不一定需要读的链接放到 Optional 里，工具在上下文不够的时候可以少读一些。目录里每一行的说明其实比标题难写。比如「安装」「使用」在每个版本里都一样，哪一份适合新项目，哪一份只讲从旧版迁移，补上这十几个字，才有办法少打开几个页面。
 
-没有主要 LLM 提供商承诺会读这个文件。Google 的指南把它放进可以跳过的清单：不需要新建机器可读文件、AI 文本文件、标记或 Markdown，也能出现在 Google 搜索里，因为搜索本身不用它们。John Mueller 在 [Bluesky](https://bsky.app/profile/johnmu.com/post/3lrshm4gggs2v) 上说过，目前没有 AI 系统在使用 llms.txt。
+有的文档站还会提供 `/llms-full.txt`，把上面链接到的文档合在一起。一个只有十来页说明的小工具，整份下载下来，问几个问题倒是挺方便。这个博客十几年前的文章跟最近写的东西可能连题目都没什么关系，我不觉得每次读其中一篇，还有必要把其他几百篇也带上。这个配套文件也不是提供 `llms.txt` 的必要条件。
 
-工具倒是动过。[Lighthouse](https://github.com/GoogleChrome/lighthouse/releases/tag/v13.3.0) 会检查这个文件的格式，Chrome 的文档称它目前是可选的。所以搜索忽略它，Lighthouse 却检查它。
+[一些检查工具](https://github.com/GoogleChrome/lighthouse/releases/tag/v13.3.0)能告诉你文件写得合不合格式。即便一项都没报错，也不能据此推断某个聊天助手已经来读过了。这个问题得拿访问记录回答。
 
-可以发出去。有人把 Agent 指到这个 URL 时，它可以当一份目录。不要把它当成被读到的前提。
+## 值得再加几个标签吗
 
-## `/llms-full.txt`
+看到好几种类似的建议，给网页加个 `<meta name="ai-content-url">`，或者放一条专门写给 AI 的 HTML 注释。看到这种建议，我会先找一下，有哪个工具的代码在读它？比如给 HTML 增加 llms 元数据的[这个提议](https://github.com/whatwg/html/issues/11548)，提出过和已经被客户端采用显然是两回事。`/ai.txt` 和 `/.well-known/ai.txt` 也得看各自针对的是哪个提议、哪个客户端。
 
-这是同伴文件，并不属于 llmstxt.org 规范。`/llms.txt` 是精选索引，`/llms-full.txt` 是全文堆在一处，没有要跟随的链接。文档站可以把一套 API 说明放进一次抓取。博客或营销站，重定向到 `/index.md` 就够。整站倒进一个文件，多半是过度。
+在网页上做一个「复制 Markdown」按钮给人用倒是有用的。读者自己挑一段文字贴进对话框，是他在点这个按钮。一个只下载了 HTML 的工具并不会因为页面上有这么个按钮就知道应该去哪里取正文。单独做一页只给 AI 看的公司介绍、在注释里藏一段希望模型引用的话，也有同样的问题。想让人引用的数据和出处，放在文章里，至少我自己还可以核对一下。
 
-## Agent Skill
+JSON-LD 要单独说一下。比如一个商品页显示的价格已经改成了 99 元，结构化数据里还是 129 元。即使某个聊天助手只读了可见的文字，[Merchant Center](https://support.google.com/merchants/answer/6069143) 等使用商品数据的服务也可能读到另一个价格。已经在用的结构化数据还是得跟页面一起更新。至于 [IndexNow](https://blogs.bing.com/webmaster/2025/5/IndexNow-Enables-Faster-and-More-Reliable-Updates-for-Shopping-and-Ads/)、[商品数据文件](https://developers.openai.com/commerce/specs/file-upload/products)或者 [UCP](https://ucp.dev/)，分别有自己的接收方和用途。给商品同步库存跟让一个工具读懂我写的博客，没必要挤在一张必做清单上。
 
-上面是让 Agent 读你的页面。如果你有一套可以重复的做法，还可以发一份给 Agent 安装的 `SKILL.md`，并在 `.well-known/agent-skills/index.json` 里列出来。`npx skills add` 会读这份索引。和 `llms.txt` 不同，这个固定路径有一个真正的消费者：没有索引，安装器就不知道有什么可装。怎样发布，见[像发布软件包一样发布 Agent Skills](/2026/agent-skills-discovery)。
+## 从哪儿看效果
 
-## 这些做法可以不做
+把任务拆开以后，检查起来倒很具体。先拿一个已经发布的地址，分别要求 HTML、Markdown、优先级不同的两种格式，以及两种都没要的情况。
 
-下面几种没有规范，也没有客户端靠它们来发现内容。
+```bash
+url=https://zhouhua.site/2026/llm-site-visibility
+for accept in 'text/html' 'text/markdown' \
+  'text/html, text/markdown;q=0.5' \
+  'text/markdown, text/html;q=0.9' 'application/json'; do
+  echo "$accept"
+  curl -sS -D - -o /dev/null -H "Accept: $accept" "$url"
+done
+curl -sS -D - -o /dev/null "$url.md"
+```
 
-- `<meta name="ai-content-url">` 没有来源，没有提案。
-- `<meta name="llms">` 作为 [WHATWG HTML issue #11548](https://github.com/whatwg/html/issues/11548) 提交过，结论是不计划做。
-- `/.well-known/ai.txt` 和 `/ai.txt` 有好几份互相竞争的提案，都没有被采用。
-- HTML 注释（`<!-- AI-READABLE-VERSION -->`）会被解析器剥掉。聊天助手读的是渲染后的文本，不是原始 HTML。
-- 人 / AI 切换按钮。已经有 `.md` 路由和内容协商时，Agent 不会去点按钮。
-- 用 User-Agent 嗅探来提供 Markdown。按访客是谁给不同内容，是伪装。符合标准的做法是客户端用 `Accept` 自己来要。
-- 单独做一页「给 AI 助手」的公司事实。没有证据表明爬虫会把它和站点上其他结构清楚的页面区别对待。
-- 页面里隐藏的「给 AI」提示。想要 Markdown 的 Agent 用 `Accept` 来要。
+按这个站点的约定，前四个应该依次返回 HTML、Markdown、HTML、Markdown，第五个返回 406。最后一个直接访问 `.md`，还可以看一下 `Link` 有没有指回网页。把这几次请求换个次序再来一遍，尤其留意经过 CDN 和没经过 CDN 时是不是一样。
 
-模式总是一样：有人发明一个新文件或 meta 标签，写一篇博客，别的博客再把那篇引成证据。没有人检查是否真有客户端在读它。
+要验证前面做的事情，倒是可以看看服务器的访问日志。只统计 `.md` 结尾的请求会漏掉开头第二条 curl 命令，所以我在决定返回 Markdown 的时候就记了一笔，把路径和 User-Agent 一起记下来。想检查内容协商也可以用 [acceptmarkdown.com](https://acceptmarkdown.com)。
 
-模型读的是看得见的正文。引语、出处如果要写，写在正文里，不要写进它不读的注释和 meta。
+不过，即使日志里明明白白记着有人要了这篇文章的 Markdown，也只能说明服务器把文章给了它。它有没有读，读懂了没有，最后回答问题的时候有没有用到这篇文章，光看访问量是看不出来的。
 
-### JSON-LD
+如果只能看到页面里的统计脚本，漏掉的就更多了。下面是一个可以放到服务端的例子，`representation` 是前面协商出来的结果。要是 CDN 直接返回缓存里的文件，源站就没有这条记录，得去看边缘的日志。
 
-结构化数据不帮助模型读你的页面，但它喂搜索索引，很多回答是从索引来的。模型多半不从页面上读 JSON-LD。数据偶尔传过去，也是被当成纯文本读的。
-
-Google 的 AI Overviews 和 AI Mode 根植于搜索系统。这些系统用标记做富结果，并要求标记[与页面上的可见文本一致](https://developers.google.com/search/docs/appearance/ai-features)。[Merchant Center](https://support.google.com/merchants/answer/6069143) 读 `schema.org/Product` 来保持价格和库存。Bing 把同样的标记和 [IndexNow](https://blogs.bing.com/webmaster/2025/5/IndexNow-Enables-Faster-and-More-Reliable-Updates-for-Shopping-and-Ads/) 配在一起。
-
-商务 Agent 则跳过这套标记。OpenAI 的[商品 feed](https://developers.openai.com/commerce/specs/file-upload/products) 是 CSV、TSV 或 JSONL。[Universal Commerce Protocol](https://ucp.dev/) 跑在 REST 和 JSON-RPC 上。两者都没有用 Schema.org。
-
-所以已有的 JSON-LD 留着，让它和可见页面一致。卖东西，就进入那些 feed。不要为了模型去加 schema，也不要因为模型看不见就拆掉。
-
-## 怎样知道有没有用
-
-不记日志就不知道。客户端统计帮不上，因为爬虫不执行 JavaScript。要的是能看到原始 User-Agent 的服务端日志。
-
-给 Markdown 端点、`/llms.txt` 和 `/llms-full.txt` 记一笔：谁来抓的，从哪个 referrer 来的。这是在记录，没有改变你提供的内容。
-
-```typescript
-const url = new URL(request.url);
-if (url.pathname.endsWith('.md')) {
-  const ua = request.headers.get('user-agent') ?? '';
-  const ref = request.headers.get('referer') ?? '';
-  analytics.track('markdown_fetch', { ua, ref, path: url.pathname });
+```ts
+const { pathname } = new URL(request.url);
+const index = ['/llms.txt', '/llms-full.txt'].includes(pathname);
+if (index || pathname.endsWith('.md') || representation === 'markdown') {
+  analytics.track('document_fetch', {
+    path: pathname,
+    format: index ? 'index' : 'markdown',
+    userAgent: request.headers.get('user-agent'),
+  });
 }
 ```
 
-分类用排除法。不要依赖一份已知 AI User-Agent 清单，新的会不断出现。排除浏览器、搜索爬虫和扫描器，剩下的再看。再把每个提供商的爬虫和它的按需抓取器分开。训练爬虫和对话中途来抓页面的，不是同一个东西。
+我会先把自己测试的请求、普通浏览器、搜索引擎和扫描器分开，再看剩下的请求来自哪里。User-Agent 是对方自己填的，看到一个陌生的名字，不能直接把它算作某个 AI 工具。反过来，只统计自己认识的那几个名字，新工具又会被漏掉。
 
-Google Search Console 有生成式 AI 效果报告，Bing 网站管理员工具有面向 Copilot 的 [AI Performance 报告](https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/)。两者都只覆盖基于搜索的回答引擎。编程 Agent 和按需抓取器不会出现在里面，所以服务端日志还是要。
+如果关心的是从搜索结果来了多少访问，还可以看 Search Console 和 Bing 的 [AI Performance 报告](https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/)。至于 [isitagentready.com](https://isitagentready.com) 检查的其他项目，比如 [Web Bot Auth](https://datatracker.ietf.org/doc/draft-meunier-web-bot-auth-architecture/)、MCP 和 [x402](https://www.x402.org/)，已经涉及怎么确认访问者的身份、能调用什么服务、怎么付费了。只是写几篇文章给人看，我就不打算为了多得几分把这些也做一遍了。
 
-## 接线对不对
+所以要是从一个空站开始，我会先确保不运行 JS 也可以读文章，再拿一篇做 `.md` 和内容协商，把前面几种请求都试一遍。等这个办法用到所有文章上了，`llms.txt` 才有现成的链接可填。
 
-[acceptmarkdown.com](https://acceptmarkdown.com) 查内容协商：这个 URL 对 `Accept: text/markdown` 会不会提供 Markdown，有没有 `Vary: Accept`，不支持的类型会不会返回 406，会不会尊重 q 值。它还给了 Nginx、Caddy、Cloudflare Workers、Next.js、Astro、Rails、Express、Django 的配方。
-
-[isitagentready.com](https://isitagentready.com) 查得更宽：`robots.txt`、sitemap、`Link` 头、Markdown 协商，以及 Content Signals、[Web Bot Auth](https://datatracker.ietf.org/doc/draft-meunier-web-bot-auth-architecture/)、MCP、Agent Skill、[x402](https://www.x402.org/)。后一半关乎 Agent 能在站点上做什么，不关乎它能读到什么。
-
-如果今天只做一件事：做内容协商，后面接上 `.md` 路由，然后把扫描器跑过。它们指出的问题常常是缺一个 `Vary`、状态码不对、没有 `Content-Signal:`。
-
-## 上线顺序
-
-不同的系统从不同路径进来。`ChatGPT-User` 读渲染后的 HTML。Claude Code 发送 `Accept: text/markdown`。`OAI-SearchBot` 会直接抓 `.md` URL。配置 Cursor 的人可能会贴上 `/llms-full.txt`。
-
-1. 审计 `robots.txt`，加上 `Content-Signal:`。弄清 OpenAI 三个机器人各自受哪条规则影响。
-2. 让 HTML 干净，并在服务端渲染。
-3. 为每个页面提供 `.md` 路由。
-4. 加上 `<link>` 和 HTTP `Link` 头。两种表示都要有。
-5. 实现 `Accept: text/markdown` 内容协商，带 q 值、对不支持的类型返回 406，以及 `Vary: Accept`。
-6. 做服务端日志。用排除法分类，把爬虫和按需抓取器分开。
-7. 加上 `/llms.txt`，并从页面链向它。
-8. 跑 acceptmarkdown.com 和 isitagentready.com。
-
-目标是让内容能被读到。理由和写语义 HTML 一样。读者里现在有语言模型和 AI Agent。
-
-## 问答
-
-六种都要做，还是可以从一种开始？
-
-从内容协商和干净的 HTML 开始。一类读者会要 Markdown，一类只读 HTML。内容协商需要后面的 `.md` 路由，其余可以以后再来。
-
-会伤害 Google SEO 吗？
-
-`rel="alternate"`、已注册的 MIME 类型、带 `Vary: Accept` 的内容协商，都是标准 HTTP。Google 的指南说的是搜索不用 `llms.txt` 或 Markdown 文件，不是说会处罚它们。
-
-ChatGPT、Claude 和 Perplexity 会自动爬 `/llms.txt` 吗？
-
-不要指望。没有提供商承诺会读这个文件。文件仍然可以发，但排在内容协商之后。
-
-哪些编程 Agent 会发送 `Accept: text/markdown`？
-
-以 2026 年 2 月的那次测试为起点：Claude Code、Cursor、OpenCode 会；OpenAI Codex、GitHub Copilot、Gemini CLI、Windsurf 当时不会。这份名单会变，看你自己的日志。
-
-要不要加 JSON-LD，好让 LLM 理解页面？
-
-不要为了这个理由。把它留给搜索索引和购物系统，并让它和可见文本一致。卖商品的话，进入商品 feed。
-
-这和「为 AI Agent 优化」是一回事吗？
-
-词汇还没定下来。对 Agent 友好、AI 可读、GEO，指的是同一件事：Agent 和聊天助手能够抓取并引用的站点。工作就是上面这些做法。
-
-做法整理自 [Making your site visible to LLMs and AI agents](https://evilmartians.com/chronicles/how-to-make-your-website-visible-to-llms)。
+本文参考了 Evil Martians 的 [Making your site visible to LLMs and AI agents](https://evilmartians.com/chronicles/how-to-make-your-website-visible-to-llms)。如果想让别人把一套做法装进自己的 Agent，可以看[上一篇](/2026/agent-skills-discovery)。

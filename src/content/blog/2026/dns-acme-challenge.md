@@ -1,6 +1,6 @@
 ---
 title: ACME 该搞清楚的几件事
-description: Let's Encrypt 背后那套协议：挑战是什么、HTTP-01 和 DNS-01 怎么验，DNS 不在你手里时怎么办。
+description: 一台只有内网 IP 的服务器，怎么向公网的证书机构证明这个域名归你管？
 tags:
   - HTTPS
   - SSL
@@ -14,108 +14,83 @@ type: post
 date: 2026-05-09 10:12:00
 ---
 
-说到 Let's Encrypt，很多人会说：装个 Certbot，域名过了就出证。是的，不过 Certbot 只是客户端。背后那套协议叫 [ACME](https://datatracker.ietf.org/doc/html/rfc8555)——证书机构并不认识你这个人，它只在下单时出一套挑战，你证明自己管着证书里那些域名，它才签发。
+比如公司有个内网站点 `intranet.contoso.com`，只有连上公司的网络才能访问，解析出来的地址是 `10.2.3.5`。我想给这个站点申请一张 Let's Encrypt 的证书，需要先把它开放到公网上吗？
 
-这篇就介绍 ACME：它在验什么，HTTP-01 够用时怎么走，不够用时 DNS-01 怎么摆，以及 DNS 权限在别人手里时怎么拆。机制大图参考 Carl Winbäck 的 [Using DNS for responding to ACME challenges](https://hsm.tunnel53.net/article/dns-for-acme-challenges/)。不讲某个客户端怎么点菜单。
+用过 Certbot 的话，可能见过这么一个步骤。它在网站的 `/.well-known/acme-challenge/` 下面临时放一个文件，等 Let's Encrypt 来访问，验证完再删掉。公司内网连我在家都访问不了，Let's Encrypt 自然也访问不了。
 
-## 它不认识你，只认挑战
+可是我要申请的是 `intranet.contoso.com` 的证书。要证明我能管理这个域名，似乎没有必要让人家看到我公司的网站。
 
-ACME 里两边很清楚：你这边跑客户端（Certbot、lego、Caddy 都行），对面是 ACME 服务器——Let's Encrypt 是最常见的一家。服务器给你挑战，你把应答放到约定位置，它去核对，对上就出证。
+## 验证域名
 
-浏览器里那把锁，靠的是这层「域名控制权」，不是靠你填了邮箱。
+Certbot、lego、Caddy 都可以作为 [ACME](https://datatracker.ietf.org/doc/html/rfc8555) 的客户端。申请证书的时候，证书机构给出一个临时的题目（challenge），客户端根据题目和自己的账户密钥算出应答，放到双方约定好的位置，等对方来核对。
 
-挑战类型写在 RFC 8555 里。Let's Encrypt 的[说明](https://letsencrypt.org/docs/challenge-types/)比 RFC 好读，机制是同一套。日常主要碰两条：
+前面提到的办法叫 HTTP-01，验证从公网的 80 端口开始。还有一种 TLS-ALPN-01，在 443 端口的 TLS 握手里应答。这两种办法都要求验证方能连到相应的服务。
 
-- HTTP-01：在域名对应的公网 HTTP 上放应答  
-- DNS-01：在域名树上写一条 TXT  
-
-还有 TLS-ALPN-01，应答塞在 TLS 握手里。多数公网站，HTTP-01 就够。
-
-## HTTP-01：它能从公网敲到你的 80
-
-服务挂在公网，又能说 HTTP，流程直白。客户端申请证书，服务器给出 token；客户端在约定 URL 上放出应答；服务器从公网来拉这一次，对上就签。
-
-它默认两件事：域名解析到可达的公网地址，并且 80 上有人答。缺一截，挑战就过不去。
-
-TLS-ALPN-01 只是换了载体，逻辑还是「我连得上你的服务，并读到正确应答」。公网站点用 HTTP-01 通常就行。
-
-## 内网或不开 80，HTTP-01 就够不着
-
-按上面的推论，没有公网 HTTP，好像签不了证。可是服务经常不在这个假设里。
-
-地址可能是 `10.2.3.5`，ACME 服务器从公网连不进来。也可能在公网，但你开不出或不想开 80——IRC、SFTP、只做 TLS 的服务都常见。
-
-这时该换的是挑战类型。标准化的下一条路是 DNS-01：验证走 DNS，和业务端口、服务是否在公网脱钩。原文把这叫 out-of-band，意思就是：出证不必再碰你的业务端口。
-
-## DNS-01：应答是一条 TXT
-
-要给 `intranet.contoso.com` 签证书，ACME 服务器会去查：
+换成 DNS-01，Let's Encrypt 要找的就是这么一条 DNS 记录。
 
 ```text
 _acme-challenge.intranet.contoso.com.  TXT  <应答值>
 ```
 
-客户端（或配套脚本）在 DNS 里建这条记录。值不是随便写的：按 RFC，用挑战里的 `token` 和账号密钥拼出 key authorization，再做 SHA-256，结果放进 TXT。服务器查到、对上，挑战通过。
-
-每次申请和续期都要写、验完最好删。对我来说，这直接推出一件事：DNS 得有 API。Cloudflare、Route53、Cloud DNS 都行，例子而已。没有 API，就只能人手改区——Let's Encrypt 那种九十天窗口里，这等于定时事故。
-
-DNS-01 还有一档能力：通配符。Let's Encrypt 签 `*.example.com`，只认 DNS-01。
+客户端根据挑战里的 token 和账户公钥指纹生成 key authorization，做 SHA-256，再用 base64url 编码，得到的就是要填进 TXT 记录的内容。具体计算交给客户端，自己倒是可以用下面的命令看看记录生效了没有。
 
 ```bash
 dig +short TXT _acme-challenge.intranet.contoso.com
 ```
 
-你写入的，应是服务器将要查询的。清理阶段无论成败都删掉 TXT，别把旧值留着和下一次搅在一起。
+这里有个挺有意思的地方。公司内外对 `intranet.contoso.com` 的解析结果可以不一样，甚至公网根本就查不到它的 A 记录。只要公网能查到这条正确的 TXT 记录，域名验证就可以完成。反过来，只在公司内部的 DNS 上加这条记录，自己查得到，也没有用。
 
-## DNS 不归你管，不必先抢整域
+[Let's Encrypt 的说明](https://letsencrypt.org/docs/challenge-types/)里还提到，申请 `*.contoso.com` 这样的通配符证书也要用 DNS-01。
 
-标准做法是直接在 `_acme-challenge.intranet.contoso.com` 下建 TXT。可是 `contoso.com` 的权威 DNS 常常在另一个团队手里——他们未必愿意把整域钥匙交给你。
+如果有好几台机器同时在为不同的名字签证书，还有个小细节。`contoso.com` 和 `*.contoso.com` 做 DNS 验证时，要查的名字可能恰好都是 `_acme-challenge.contoso.com`。两份应答值却不同。DNS 允许同一个名字有多条 TXT，脚本要是每次先清空原来的值再写自己这一条，两边单独跑都对，放到一起就可能互相影响。
 
-不必先吵「把 DNS 给我」。CNAME 可以只交出挑战这一截。
+还有 DNS 缓存的问题。控制台里已经看到了刚刚保存的记录，外面的解析服务器未必也已经看到了。可以先查负责这个区的权威服务器，再从平时用的递归解析器查一遍。尤其是刚才查过一次还没有这个名字的情况，查不到这件事本身也可能被缓存。
 
-单独准备一个只用来应答 ACME 的域，比如 `contoso-acme-responses.com`。管主域的人加一条：
+## DNS 在别人手里
+
+手工填一条 TXT 倒是很方便。可是证书要自动续期，下次需要重新验证时，填的值又不一样。让运维同事每次帮忙改一下，自动续期这件事就只自动了一半。让他把整个 `contoso.com` 的管理权限给我，显然也不合适。
+
+Carl Winbäck 在 [Using DNS for responding to ACME challenges](https://hsm.tunnel53.net/article/dns-for-acme-challenges/) 里介绍了一个办法。假如我自己有个可以通过 API 管理的域名，叫 `contoso-acme-responses.com`，只要请管主域的同事加一次 CNAME。
 
 ```text
 _acme-challenge.intranet.contoso.com.
   CNAME  intranet.contoso.com.contoso-acme-responses.com.
 ```
 
-你的客户端往 CNAME 指向的名字写 TXT：
+以后每次验证，我的客户端都在自己能管理的地方增删 TXT。
 
 ```text
 intranet.contoso.com.contoso-acme-responses.com.  TXT  <应答值>
 ```
 
-服务器查 `_acme-challenge.intranet.contoso.com` 时跟着 CNAME 走，最终读到你控制区里的记录。主域团队授权的是「挑战可以指到别处」；续期和删记录都发生在你自己的 DNS API 上。
+Let's Encrypt 查询原来的名字，顺着 CNAME 就查到了这条记录。要注意自己用的 ACME 客户端或 DNS 插件也得知道往哪儿写。验证结束清理掉这一次加的值，别把同时进行的其他验证记录也删了。
 
-## 不另买域名，就委派一块子区
+## 少买一个域名
 
-也可以不新注册域，在主域下划一块，例如 `acme-challenges.contoso.com`。主域侧用 NS 把这块指到你选的 DNS：
+其实还可以直接从 `contoso.com` 下分一块出来，比如 `acme-challenges.contoso.com`，用 NS 记录把这一块交给另外一组 DNS 服务器管理。
 
 ```text
 acme-challenges.contoso.com.  NS  ns-cloud-a1.googledomains.com.
 acme-challenges.contoso.com.  NS  ns-cloud-a2.googledomains.com.
 ```
 
-TXT 会落在类似：
-
-```text
-intranet.contoso.com.acme-challenges.contoso.com.  TXT  <应答值>
-```
-
-委派成没成，用 dig 看 NS 和 SOA，比盯控制台截图靠谱：
+可以查一下谁在回答这个子区的请求。
 
 ```bash
 dig NS acme-challenges.contoso.com
 dig SOA acme-challenges.contoso.com
 ```
 
-CNAME 和 NS 委派各管一层。前者是每个要签的主机名先插一根指针；后者是整块挑战区的权威都在你这边。
+这时候，前面那条 CNAME 的目标也得跟着换，改成 `intranet.contoso.com.acme-challenges.contoso.com.`，然后在刚才委派的子区里写入应答。
 
-## 每个新主机名都要先插针
+```text
+intranet.contoso.com.acme-challenges.contoso.com.  TXT  <应答值>
+```
 
-CNAME 的刺在于，每多一个主机名，主域管理员都要先加对应的 `_acme-challenge...` CNAME，你才能下单。名字长得快时，发证重新变成等工单。
+为什么还要改 CNAME 呢？仔细看一下名字，`_acme-challenge.intranet.contoso.com` 根本不在 `acme-challenges.contoso.com` 下面。光委派了后者，Let's Encrypt 并不知道该到那里去找。
 
-原文说这种情况可以考虑通配符。我采信。通配符不是更高级，只是少碰「每个名字一次 DNS 变更」。主机名稳，每名一条 CNAME 够用；主机名密，通配符或 NS 委派整块挑战区更省事。
+换个委派位置也可以。直接把 `_acme-challenge.intranet.contoso.com` 这个名字作为一个小区委派出去，客户端就往这个区的根上写 TXT，不必再绕一次 CNAME。跟前一种办法一样，这份权限虽然不能改业务的 A 记录，却能用来通过对应域名的证书验证，交给哪个账号、什么时候撤销，仍然需要管好。
 
-免费证还是收费证怎么选，见[另一篇](/2026/ssl-certs-compare)；协议和套件怎么配，见 [HTTPS 该搞清楚的几件事](/2026/https-concepts)。ACME 这一层，先想清楚服务器碰得到你的哪条通道——80，还是 DNS。
+如果一年也加不了几个主机名，每多一个名字请同事配一次 CNAME，我觉得可以接受。如果经常要开新的站点，可以考虑通配符证书。不过一个通配符也就意味着同一把私钥能用在好几个站点上，哪些服务适合共用，还得另外考虑。
+
+关于证书本身，另写过[免费证书和收费证书怎么选](/2026/ssl-certs-compare)和 [HTTPS 该搞清楚的几件事](/2026/https-concepts)。

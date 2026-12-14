@@ -1,6 +1,6 @@
 ---
 title: 在存量 iOS App 里嵌 React Native：独立 Framework + 自建 OTA
-description: 在存量 iOS App 里嵌 React Native：独立 Framework 与自建 OTA 的一条可行路径。
+description: 同一个入口，今天打开 H5，明天换成 React Native，已经装在用户手机上的老版本怎么办？
 tags:
   - iOS
   - React Native
@@ -14,43 +14,55 @@ type: post
 date: 2026-10-14 17:30:00
 ---
 
-存量 iOS App 已经很大：登录、支付、聊天、推送、原生骨架都在 Swift / UIKit 里。你想让**一部分页面**用 React Native 写，加快迭代、复用 JS 生态，但不想把整 App 重写成 RN，也不想再发一个独立的 App Store 包。动态页还希望能 OTA 换 UI、文案和 JS 逻辑，原生壳继续走商店。
+一个 iOS App 用 Swift 写了好几年，里面也陆续加了几个 H5 页面。现在想挑其中一个，用 React Native 重写一下。改完以后，原来从首页点进去的地方、消息里的链接、其他页面跳转过来的地方，是不是都得跟着改一遍？
 
-这就是典型的 **Brownfield（棕地）**：原生是宿主，RN 是嵌进去的页面。核心不是「会不会写 TSX」，而是嵌入方式、路由和发布管道有没有一起设计清楚。
+还有个更麻烦的问题。新版本已经发到 App Store 了，用户却没有升级。这时候给他发一条消息，点开以后应该看到哪个页面？
 
----
-
-## 推荐形态
+我觉得把这个问题想清楚了，在老项目里引入 React Native（下面简称 RN）就容易理解多了。登录、支付、聊天、推送这些已经做好的功能都照旧，甚至原来那个 H5 页面也不妨先留着。
 
 ![宿主经独立 Framework 挂 JS，再接自建 OTA](./ios-rn-brownfield-shape.png)
 
-整 App 迁 RN 成本高；独立 RN App 会双包、双登录、跳转体验差；主 Target 直接塞 RN Pods，冲突面大、升级难排查。更稳的是 **独立 Framework Target 挂 RN**。OTA 若要零 SaaS、数据不出境，用 **Expo Updates Protocol + 自建服务** 比托管 EAS Update 更合适。
+这种在原有的原生工程里嵌入 RN 的做法，通常叫 Brownfield。要是另外做一个 RN App，原来已经有的账号、导航、消息跳转就得考虑怎么在两个 App 之间接起来。为了试一个页面，先让用户装两个 App，成本实在有点高。
 
----
+放在原来的包里，也用不着一开始就把 OTA 做完。只把 RN 的 bundle 随商店包一起发，先试一下从不同入口打开、登录状态变化、返回上一页、杀掉进程以后重新进来，往往就能发现不少原来只在 H5 容器里处理过的事情。
 
-## 总体架构
+## 这个按钮打开什么
 
-宿主负责导航栈、既有业务。打开页面走 `PageRouter`：`page_key` 映射到 Native VC、H5 VC 或 Dynamic VC（RN RootView）。
+假如原来写的是「打开某个网址」，换成 RN 以后改成「打开某个 RN 组件」，下次再换实现，所有知道这件事的地方还得再改一遍。所以我会给页面取个名字，比如 `feature.a`，调用的地方只管告诉 `PageRouter` 我要打开这个页面。
 
-| 层 | 职责 |
-|---|---|
-| Host App | 导航、系统能力；决定打开哪个 `page_key` |
-| Dynamic Framework | 启动 RN Runtime、加载 JS bundle、暴露薄 Native Module |
-| JS 工程 | 页面实现、`AppRegistry` 注册、调用 Bridge |
-| Updates 服务 | 按 `runtimeVersion` + channel 下发签名 manifest 与 bundle |
-| CDN / OSS | 存 bundle、图片等静态资源；可选存路由表 |
+```json
+{
+  "version": 1,
+  "routes": {
+    "feature.a": {
+      "type": "dynamic",
+      "moduleName": "FeaturePageA",
+      "minAppVersion": "1.0.0"
+    },
+    "feature.b": {
+      "type": "h5",
+      "url": "https://cdn.example.com/h5/feature-b/index.html",
+      "minAppVersion": "1.0.0"
+    },
+    "settings.about": {
+      "type": "native",
+      "className": "AboutViewController"
+    }
+  }
+}
+```
+
+这三个例子分别对应 RN、H5 和原生页面。H5 用 WKWebView，原生页面交给已有的 ViewController，RN 要多做一个容器。不管装的是什么，导航栈还在原来的 App 里。
 
 ![宿主用 page_key 打开 H5 或 RN，资源与清单分开放](./ios-rn-brownfield-overview.png)
 
-H5 走 WKWebView + JSBridge；RN 走独立 Framework 里的 Bridge / Hermes。两边静态资源都可以落到对象存储 + CDN。Updates 控制面（Postgres + Dashboard + Publish CLI）按 channel 发 manifest 和 `launchAsset`。
+有了这层关系，给一小部分用户试用新页面就很方便了。业务接口可以按用户或者实验组返回配置，CDN 上放一份公共配置，App 里再带一份 `defaults.json`。前面加个短时间的内存缓存，免得每点一次按钮都要等一次请求。
 
----
+不过上面 JSON 里的 `minAppVersion` 只是个条件，写上它不会自动变出一个可用的老页面。版本不够的时候，得能找到原来的 H5 配置。更早的 App 如果压根儿不认识 `dynamic` 这个类型，服务端就只给它发它看得懂的配置。
 
-## 在现有 iOS 工程里怎么引入
+## RN 放在哪儿
 
-### 目录先分开
-
-JS 工程和 iOS 工程分目录。CocoaPods 在 iOS 目录执行，但 `NODE_PATH` / `app_path` 指向 JS 工程的 `node_modules`。Brownfield 里最常见的翻车之一，就是 Pod 在 `ios/` 下跑，却找不到旁边那个 RN 工程。
+从首页打开那一个页面，实际需要宿主做的事情很少。给一个组件名，传几个参数，拿回来一个可以放进页面的 View。所以我会在 Xcode 里单独建一个 Framework Target，下面叫 `HostDynamic`，把启动 RN、加载 JS 和创建 View 的事情都放进去。主工程链接这个 Framework，业务代码里不用到处 `import React`。
 
 ```text
 apps/
@@ -66,9 +78,9 @@ apps/
     certs/certificate.pem      # Updates 代码签名公钥（可提交）
 ```
 
-### 独立 Framework，主 Target 不要直接挂 RN
+这样安排还有个好处。以后要升级 RN、Hermes，或者某个依赖里带了原生代码，起码知道先从哪个 Target 查起。当然最后还是一起链接进同一个 App，两个 Target 如果依赖了不兼容的版本，光拆个目录解决不了。
 
-新建 Framework（如 `HostDynamic`），最低系统版本与 RN 对齐，实践上常见 **iOS 15.1+**。`Podfile` 里 **只在此 target** 引入 RN：
+下面是 Podfile 的一个例子，按 RN 0.76 这一代的工程写法，最低系统版本取 iOS 15.1。`rn-pod-config.js` 是项目自己提供的自动链接配置脚本，实际项目得按所用的 RN 版本和目录来改。
 
 ```ruby
 platform :ios, '15.1'
@@ -101,9 +113,11 @@ post_install do |installer|
 end
 ```
 
-主 App 链接 `HostDynamic.framework`，通过公开 API 创建 `RCTRootView`，不要在主 target 直接 `import React`。RN / Hermes / Folly / Expo Modules 的升级和冲突排查被框在 Framework 里，主 App 依赖树更稳定。
+这里最值得注意的是路径。`pod install` 在 `apps/ios/HostApp` 下跑，`node_modules` 却在旁边的 `apps/mobile-rn` 里。Node、CocoaPods、Metro 和 Expo 的自动链接都得找得到同一个 JS 工程。用 pnpm 时，如果依赖的解析方式要求平铺，可以在 RN 工程的 `.npmrc` 配置 `node-linker=hoisted`，先看清楚最后被提升到了哪一级。
 
-### JS 入口与宿主容器
+## 从 Swift 到 JS
+
+JS 入口注册组件。
 
 ```js
 import { AppRegistry } from 'react-native';
@@ -112,7 +126,7 @@ import FeaturePageA from './src/pages/FeaturePageA';
 AppRegistry.registerComponent('FeaturePageA', () => FeaturePageA);
 ```
 
-原生打开动态页时传入 `moduleName`（与 `AppRegistry` 名称一致）和 `initialProperties`（如 `pageKey`）。
+再回头看前面的路由表，`feature.a` 对应的 `moduleName` 正好就是这里注册的 `FeaturePageA`。宿主拿到这个名字以后，就可以让 Framework 创建页面了。下面省略了布局和加载失败时的处理，`HostDynamicRuntime` 是自己封装的接口。
 
 ```swift
 final class DynamicPageViewController: UIViewController {
@@ -127,137 +141,105 @@ final class DynamicPageViewController: UIViewController {
 }
 ```
 
-Bundle 来源做成可切换：内置 Bundle（Release 默认、离线兜底）、本地 Metro、远程 OTA、自定义 URL。**API 环境与 Bundle 环境应解耦**：完全可以业务 API 打一套环境，RN 却连着本机 Metro。
+反过来，页面要知道用户有没有登录，点了返回要关掉当前页面，点了另一个入口又要去一个原生页面，这些事情谁来做？
 
-### Native Module：薄转发，语义对齐 H5
+原来的 H5 页面其实已经遇到过一遍了。我会沿用那套 JSBridge 的叫法，比如 `getApiBaseUrl` 取接口地址，`close` 关页面，`navigateNative` 传一个 `pageKey` 让宿主跳转，`trackEvent` 记埋点。需要登录态的地方由宿主按页面权限提供。H5 通过原来的 JSBridge，RN 通过 Native Module，最后都调到宿主注入的 delegate。登录、网络请求那套业务逻辑就不用搬进 Framework 了。
 
-JS 不能直接碰 Keychain、关页面、跳原生路由。统一做薄 Bridge，与 H5 JSBridge **语义对齐**（同一套命令名，两端实现），例如：
+| JS 里的调用 | 宿主需要知道什么 |
+| --- | --- |
+| `getAuthToken` | 当前页面是否可信、允许用哪一份登录凭证 |
+| `getApiBaseUrl` | 正在访问哪一套业务环境 |
+| `close` | 这个页面是 push 进来的还是 present 出来的 |
+| `navigateNative({ pageKey })` | 目标页面是否存在，当前用户能不能访问 |
+| `trackEvent` | 事件名和参数跟原来的 H5 是否能对应上 |
 
-| 方法 | 说明 |
-|---|---|
-| `getAuthToken` | 返回宿主已登录态 token |
-| `getApiBaseUrl` | 当前业务 API 基址 |
-| `close` | 关闭当前动态页 VC |
-| `navigateNative` | `{ pageKey }` → 宿主路由 |
-| `trackEvent` | 埋点透传 |
+比如同一个页面，有时从首页 push 进来，有时从消息弹窗 present 出来，JS 调用的都可以是 `close`。在 RN 里去判断究竟应该 pop 还是 dismiss，就又得知道是谁把自己打开的了。H5 加载的域名、可以调用哪些方法，也得由宿主限制，特别是能拿到登录信息的接口。
 
-业务依赖留在主 App（网络封装、登录态）；Framework 里 Native Module 薄转发到主 App 注入的 delegate。改 Bridge 接口等于改原生契约，必须升 `runtimeVersion` 并走商店发版。
+## 改一次页面
 
-### PageRouter：用 `page_key`，不要硬编码「这个按钮打开 RN」
+第一次在本机跑，可以从仓库根目录分别装两边的依赖。
 
-```json
-{
-  "version": 1,
-  "routes": {
-    "feature.a": {
-      "type": "dynamic",
-      "moduleName": "FeaturePageA",
-      "minAppVersion": "1.0.0"
-    },
-    "feature.b": {
-      "type": "h5",
-      "url": "https://cdn.example.com/h5/feature-b/index.html",
-      "minAppVersion": "1.0.0"
-    },
-    "settings.about": {
-      "type": "native",
-      "className": "AboutViewController"
-    }
-  }
-}
+```bash
+(cd apps/mobile-rn && pnpm install)
+(cd apps/ios/HostApp && pod install && open HostApp.xcworkspace)
+cd apps/mobile-rn
+pnpm start
 ```
 
-解析可以按这个顺序。内存缓存（短 TTL）→ 业务 API（可按用户 / 实验组覆盖）→ CDN JSON（全局默认）→ App 内 `defaults.json`（全链路失败兜底）。这样可以不发版就把某页从 H5 切到 RN，或回滚到原生。
+![改一个 RN 页面的开发流程](./ios-rn-brownfield-dev.png)
 
-### 工程约束
+调试的时候有两个开关值得分开做。一个是业务接口连哪个环境，另一个是 JS 从哪儿加载。比如我想看测试环境里的数据，正在改的页面却得从自己电脑上的 Metro 加载。如果把这两个地址绑在一起，每调一次页面就得连业务服务也在本地跑起来。
 
-RN 用 0.76+（New Architecture + Hermes），minor 锁定。最低 iOS 与 RN 对齐。JS 工程内 pnpm/yarn，**不要** hoist 到 monorepo 根，否则 Metro 解析会炸。Brownfield 下慎用强依赖 Fabric / 复杂手势库的版本；能用 RN `Animated` 就少引 Reanimated。装新 RN 原生依赖后：`pod install`，然后 **Xcode 完整重编**，不要只增量编译碰运气。
+只改 TSX，连着 Metro 就可以看效果。8081 被占了可以用 `pnpm start --port 8082`，宿主里的地址也要一起改。Xcode 找不到 Node 时，本机路径可以放进不提交的 `.xcode.env.local`。新增了带原生代码的库，才需要重新 `pod install`、完整编译一次。尤其是手势、地图这一类依赖，要跟项目里用的 Fabric 和 codegen 版本一起试。
 
----
+如果同时改了 JS 和宿主，最好让两部分出现在同一个 PR 里。只拉 JS 分支的同事还能不能用以前的 App 调试，看一下这次有没有动到 Native Module 就知道了。
 
-## 需要自建哪些服务
+## 两个版本号
 
-「引入 RN」不只是客户端。要稳定跑 OTA，至少准备 Updates 控制面和对象存储。
+前面的 `minAppVersion` 管的是这个版本的 App 能不能打开一个页面。现在把 JS 单独拿出来更新（OTA），又多了一个问题，这一份 JS 能不能在这个 App 里跑？
 
-**Updates 控制面**：实现 Expo Updates Protocol。开源选型之一是 **xprem**（MIT）：Updates API（`GET /manifest`，按 platform、runtimeVersion、channel）、Postgres、Dashboard、Publish CLI（如 `eoas`）。客户端用 `expo-updates`（bare workflow），`updates.url` 指向你的域名。部署可以是 sidecar（与业务 API 同 compose），流量大了再拆独立集群。前面挂 HTTPS 反向代理。
+比如把按钮上的「完成」改成「保存」，原来的 App 就能显示。要是点完「保存」得调一个昨天刚加的 Native Module 方法，旧 App 里根本没有这个方法。即使整个 JS 文件一字不差地下到了手机上，点一下还是会出错。
 
-**对象存储 + CDN**：控制面只负责 manifest；bundle 与图片放 OSS/S3，CDN 加速。注意 `CDN_BASE_URL` 与 bucket key 前缀不要叠成 `/ota/ota/`。
+所以还需要一个 `runtimeVersion`，用来标记 JS 所依赖的原生环境。几个 App 版本可以共用一个 runtime。改动了 Bridge 接口，升级 RN、Hermes 或者带原生代码的依赖，影响到兼容性，就得换一个 runtime，重新发商店包。老版本继续拿跟它匹配的更新。
+
+![商店包和 OTA 的发布流程](./ios-rn-brownfield-pipelines.png)
+
+商店包本身要带一份能独立运行的 JS 和图片。第一次安装的时候，即使没连上更新服务，也有页面可用。比如按前面的目录可以这样打包。
+
+```bash
+cd apps/mobile-rn
+dest=../ios/HostApp/HostApp/Resources/Dynamic
+mkdir -p "$dest"
+pnpm exec react-native bundle \
+  --platform ios --dev false --entry-file index.js \
+  --bundle-output "$dest/main.jsbundle" --assets-dest "$dest"
+```
+
+生成完还得把这些资源加进 App 的构建产物。技术上能单独更新的 JS 和资源，发布时也得符合商店的审核要求。新增原生 SDK、改宿主接口都得发新版 App。
+
+## 自己做更新服务
+
+如果希望把更新文件和服务放在自己的环境里，可以让 `expo-updates` 连到自己实现了 Expo Updates Protocol 的服务。下面以 xprem 为例，服务端有一个 Updates API，用 Postgres 记发布记录，管理后台配置 channel 和 branch 的对应关系。JS 和图片这些大文件放在 OSS 或 S3，前面加 CDN。
 
 ![客户端分别向 Updates API 和 CDN 取数](./ios-rn-brownfield-fetch.png)
 
-路由配置可选：仅 CDN JSON 做全局默认和灾备；业务 API 做按用户 / 实验覆盖；App 内 defaults 做离线兜底。若动态页同时支持 H5，同一套 Bridge 语义，静态站放 CDN 即可，不必再起 Node 渲染服务。
+客户端向 `updates.url` 请求 manifest，告诉它平台、runtimeVersion 和 channel。服务端挑出匹配的版本，返回带签名的清单。客户端用随 App 分发的公钥验证，再按清单里的 `launchAsset` 和资源地址下载。签名私钥留在发布端，发布凭证由 CI 管理。线上用不到开发机上的 Metro。
 
-不需要自建的：EAS Build / EAS Update 可完全不用；RN 页直接打业务 API，鉴权走 Bridge 拿 token；Metro 只在开发机需要，线上不跑。
+第一次搭的时候还要建好 Postgres、配置 Updates API 的 HTTPS 入口，在 Dashboard 里创建 App，配上公钥、应用标识、更新地址和 channel 对应的 branch。刚开始可以跟业务 API 部署在一起，静态文件直接从对象存储走 CDN。H5 也是静态站点的话，放在同一套存储里就好，不用为了这几个页面另起一个 Node 服务。自建这套更新服务也不要求同时用 EAS Build 或 EAS Update。
 
----
+这里有三个名字，实际排查时很容易弄混。
 
-## 开发流程
+| 配置 | 决定什么 |
+| --- | --- |
+| `page_key` | 用户点这个入口，最后走 H5、RN 还是原生 |
+| `channel` 和 `branch` | 这批客户端去哪个发布分支找更新 |
+| `runtimeVersion` | 分支里的哪些更新可以交给这套原生代码运行 |
 
-日常改一个 RN 页面：feature 分支 → `cd apps/mobile-rn && pnpm install && pnpm start` → Xcode DEBUG，Bundle 切到本地 Metro → 改 TSX 热更新。Bridge / 原生容器有改动，再编一次原生。JS 与必要的原生 / Podfile 变更放同一 PR。
+所以把页面从 RN 切回 H5，和把 RN 更新回滚到上一份 bundle，影响的范围并不一样。前者可以只动一个入口，后者却可能把共用同一份 bundle 的其他页面也一起退回去了。
 
-![改一个 RN 页面的六步，沿一条路径走完](./ios-rn-brownfield-dev.png)
-
-Metro 默认 8081，若本机业务 API 也占用，改其一（如 `pnpm start --port 8082`）。Node 路径写到 `.xcode.env.local`（gitignore），模板用 `.xcode.env`。
-
-首次把机器跑起来：
-
-```bash
-cd apps/mobile-rn
-pnpm install
-
-cd apps/ios/HostApp
-pod install
-open HostApp.xcworkspace
-
-# 可选：打一份内置 bundle 进 App 资源目录
-pnpm build:ios
-```
-
-联调 OTA 时用 **cache-first**：打开 RN 页只读本地缓存；下载发生在冷启动后台预取。有缓存应秒开；无缓存显示「准备中」并等待同一次 prefetch。失败时明确错误 + 重试，**不要静默回落内置包**，否则会误以为 OTA 成功。Brownfield 下若 `expo-updates` 的 `AppController` 启动路径不稳定，DEBUG 可用「Disabled 控制器 + 直连下载 manifest/assets」；Release 仍可先吃内置 bundle，产品化远程 OTA 再打开。
-
----
-
-## 打包与部署：两条管道
-
-![商店包和 OTA 各一组，两组之间没有连线](./ios-rn-brownfield-pipelines.png)
-
-内置 bundle 跟商店包走，给首次安装、无网、OTA 未拉到时兜底，也让 Review 包行为可预期：
+配好项目和发布分支以后，发布和回滚的命令大致如下。
 
 ```bash
-cd apps/mobile-rn
-react-native bundle \
-  --platform ios \
-  --dev false \
-  --entry-file index.js \
-  --bundle-output ../ios/HostApp/.../Resources/Dynamic/main.jsbundle \
-  --assets-dest ../ios/HostApp/.../Resources/Dynamic
-```
-
-OTA 一次性准备：部署 Updates + Postgres；Dashboard 创建 App；公钥 `certificate.pem` 进 JS 工程（**私钥勿提交**）；channel → branch 映射；CI Secret 放 Publish Token。日常：
-
-```bash
-export EOO_TOKEN=eoo_xxx
+# CI 已经配置 EOO_TOKEN
 npx eoas@3.1.3 publish --branch ios-production --platform ios --nonInteractive
 ```
-
-`runtimeVersion` 是 **原生契约版本**，不是业务版本号。只改 JS 页面不升；增删改 Native Module、升级 RN / Hermes / 带原生代码的库、Framework 公开 API 不兼容，都要升并商店发版。旧壳拉到要求更高 runtime 的 update 时，服务端应不匹配该 update；客户端继续用旧缓存或内置包。
-
-回滚：
 
 ```bash
 npx eoas rollback --branch ios-production
 # 或重新 publish 上一份已知良好的产物到同 branch
 ```
 
-保留 last-good 本地缓存，避免回滚窗口内白屏。
+回滚也可以重新发布上一次确认能用的产物。不过用户的手机未必马上来查更新，所以本地还得保留上一份可用的缓存。
 
-安全边界：允许 OTA 的是动态页 UI、文案、纯 JS、路由配置、静态资源。禁止 OTA 新增原生 SDK、改 Bridge 接口，以及绕过商店审核的可执行原生代码。配套 manifest 代码签名、HTTPS only、H5 域名白名单。Release 是否默认拉远程 OTA 是产品决策，可先内置，再打开远程。
+## 到底打开了哪一份
 
-端到端时序：
+![从发布到客户端预取、打开页面的时序](./ios-rn-brownfield-sequence.png)
 
-![publish 之后，客户端只读缓存打开动态页](./ios-rn-brownfield-sequence.png)
+如果每次点开页面都要先请求清单、下载 JS 和图片，原来从首页点一下就能进去的页面，改成 RN 以后反而要等半天。所以 App 冷启动时就在后台预取，打开页面直接读已经准备好的那一份。预取还没结束又确实需要等它，就等同一个下载任务。
 
-服务端探测（无需 token）：
+有个细节，联调的时候我倒希望它失败了就明确报错。比如更新服务一直没配对，每次都自动打开内置的 JS，测试的人点了十次，十次都能正常进页面。这个测试能说明 OTA 成功过一次吗？
+
+所以调试时最好能看见当前加载的是 Metro、内置包还是哪一次远程更新，远程下载失败就显示错误，允许重试。还可以单独看一下服务端给这个 runtime 返回了什么。
 
 ```bash
 curl -sS -D - -o /tmp/manifest \
@@ -269,29 +251,8 @@ curl -sS -D - -o /tmp/manifest \
   'https://updates.example.com/manifest'
 ```
 
-Dashboard 的 Devices 计数通常只统计真实客户端拉取，curl 不计。
+这条命令只用来检查服务端返回的内容。Dashboard 里的设备数没变，并不能说明请求没到，curl 也没替真正的设备做验签和资源加载。调试时如果卡在 `expo-updates` 的 AppController 启动阶段，可以把直接访问清单、下载资源和由客户端正常启动分别试一下，最后还是要用 Release 的实际加载方式走一遍。
 
----
+拿到了清单，也要看图片能不能打开。比如 CDN 的根路径和对象存储的 key 各写了一次 `ota/`，最后就会去取 `/ota/ota/` 下的文件。还有的情况是资源已经按 hash 下到了本地，RN 仍然按原来的相对路径找图片，这就得在 JS 里做资源映射，或者按 Metro 的目录关系存放。
 
-## 常见坑
-
-1. **主 Target 直接挂 RN Pods**。升级一次冲突排查半天。优先 Framework 隔离。
-2. **`pod install` 找不到 `react-native`**。Pod 在 ios 目录跑，依赖却在 JS 工程；必须设 `NODE_PATH` / `app_path` / Expo autolinking `--project-root`。
-3. **pnpm 默认隔离布局**。Metro 需要 hoisted 的 `node_modules`（工程内 `.npmrc`：`node-linker=hoisted`），不要在 monorepo 根 hoist。
-4. **Metro 与业务 API 抢 8081**。开发期改端口，环境开关写清楚。
-5. **OTA 下了 JS、图片 404**。Hermes 字节码里不一定有明文 asset 路径；需要按 hash 落盘 `_bykey`，并在 JS 侧做 asset resolver，或维护 Metro 近 bundle 镜像。
-6. **以为打开页面就会自动 OTA**。cache-first 下应先 prefetch，否则每次进页转圈。
-7. **Bridge 改了却只发 OTA**。旧客户端没有新方法会炸。必须升 runtimeVersion 发商店。
-8. **原生依赖选太新**。部分 maps / gesture 库强绑 Fabric 或不兼容当前 RN codegen，Brownfield 上更脆。锁定已验证版本。
-
----
-
-## 小结
-
-在现有 iOS App 里引入 RN，真正要设计清楚的是三道边界：
-
-1. **嵌入边界**：独立 Framework 挂 RN，宿主只通过容器 VC + Bridge 交互
-2. **配置边界**：`page_key` 路由决定 Native / H5 / RN，可远程调整
-3. **发布边界**：原生契约走商店 + `runtimeVersion`；纯 JS 走自建 Updates OTA
-
-服务侧最少要有 **Updates 控制面 + 对象存储 / CDN**。业务 API 与 Metro 都不是线上 OTA 的前置依赖。开发期把 **Metro / 内置包 / 远程 OTA** 三种加载路径打通，后续扩页面才会稳。
+正式给用户用的时候，更新失败就继续用上一份可用的缓存或者内置包。再回到开头的例子，首页按钮还是那个按钮，老用户点开可能仍然是 H5。对他来说，换 RN 这件事完全可以等到下次升级 App 的时候再发生。

@@ -1,6 +1,6 @@
 ---
 title: HTTPS 该搞清楚的几件事
-description: 把 HTTPS 里的协议、证书、套件、HSTS、OCSP 串成一条能动手配置的线。
+description: 网站证书是公开的，谁都可以下载一份。那浏览器凭什么相信，跟它通信的就是这家网站？
 tags:
   - HTTPS
   - 安全
@@ -12,111 +12,53 @@ type: post
 date: 2026-05-07 22:36:16
 ---
 
-说到 HTTPS，很多人会说：这不就是加了锁的 HTTP 吗。是的，不过锁背后其实是三件事叠在一起——传输加密、内容完整、服务器身份可验证。缺一截，浏览器警告或中间人空间就会回来。这篇只想把协议、证书、加密套件、HSTS、OCSP 和落地配置串成一条能动手的线。
+打开一个 HTTPS 的网站，在浏览器里可以看到它的证书，还可以把证书下载下来。
 
-## HTTP 和 HTTPS 差在哪一层
+以前介绍 HTTPS 的时候，经常会打个比方，说证书相当于网站的身份证。这个比方有个地方我觉得挺容易让人误会。既然我也能拿到你网站的证书，假如我把它装到自己的服务器上，浏览器怎么知道我这张身份证是借来的呢？
 
-| | HTTP | HTTPS |
-|--|------|--------|
-| 端口 | 80 | 443 |
-| 载荷 | 明文 | TLS 加密 |
-| 证书 | 不需要 | 需要 |
-| 浏览器 | 常标不安全 | 锁图标 |
-| SEO | 搜索引擎倾向降权明文站 | 有 HTTPS 是基本门槛 |
-| 性能 | 无握手成本 | 有握手；现代栈下体感多可忽略 |
+## 先看一个请求
 
-粗流程：客户端请求 → 服务器给证书（常连带中间证）→ 客户端校验有效期 / 主机名 / 签名 / 链 / 撤销 → 协商会话密钥 → 对称加密传数据。非对称贵，对称便宜，所以只在握手阶段用公钥体系。有人会问：那性能是不是 HTTPS 的硬伤？对我来说，TLS 1.3、会话复用、HTTP/2/3 之后，真正拖慢页面的往往还是资源体积和后端，而不是「多了一层加密」。
-
-## SSL 该进博物馆了，TLS 也分代
-
-SSL 和 TLS 名字常被混着说。可是产品文档里写 SSL，指的多半已经是 TLS。
-
-| 版本 | 年份 | 现状 |
-|------|------|------|
-| SSL 2.0 / 3.0 | 1995 / 1996 | 废弃（POODLE 等挂在 SSL 3.0） |
-| TLS 1.0 / 1.1 | 1999 / 2006 | 废弃（BEAST 等挂在旧 TLS） |
-| TLS 1.2 | 2008 | 仍广泛使用，底线 |
-| TLS 1.3 | 2018 | 推荐默认 |
-
-Nginx 里至少：
-
-```nginx
-ssl_protocols TLSv1.2 TLSv1.3;
-ssl_ciphers 'ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305';
-ssl_prefer_server_ciphers off;
-```
-
-TLS 1.3 下很多套件选择由实现自动收敛，运维少拧旋钮。`ssl_prefer_server_ciphers off` 在 1.2 上让客户端挑更合适的（例如移动端偏 ChaCha20），一般比「服务器硬点最贵套件」更稳。
-
-## TLS 握手：1.2 和 1.3 差在往返
-
-很多人以为握手就是「服务器把证书丢过来」。可是真正贵的是往返次数，以及密钥交换怎么塞进这些往返。
-
-### TLS 1.2：大约 2-RTT 才能开传
-
-简化时序（省略部分证书相关消息）：
+比如在网页上打开下面这个地址。
 
 ```text
-客户端                                服务器
-  |--- ClientHello ------------------>|
-  |    支持的版本、加密套件、扩展        |
-  |<-- ServerHello -------------------|
-  |    选定版本、套件、证书、ServerKey  |
-  |--- ClientKeyExchange ------------>|
-  |    预主密钥（用服务器公钥加密）      |
-  |--- ChangeCipherSpec / Finished -->|
-  |<-- ChangeCipherSpec / Finished ---|
-  |=== 应用数据开始加密 ===============|
+https://example.com/articles?page=2
 ```
 
-ClientHello 里带支持的协议版本和套件列表；ServerHello 选定其一，并附上证书（通常还有中间证）。随后客户端生成预主密钥，用服务器公钥包过去；双方各自算出主密钥和会话密钥，再交换 Finished 做完整性确认。
+先只看 HTTP/1.1，把浏览器发的内容简化一下，应用服务器最后收到的东西大致是这样的。
 
-旧办法有多麻烦：每多一次往返，跨洋用户就能多出几十到上百毫秒。移动网络上更明显。
-
-### TLS 1.3：常见约 1-RTT
-
-```text
-客户端                                服务器
-  |--- ClientHello ------------------>|
-  |    含密钥共享（key_share）等        |
-  |<-- ServerHello + 证书 + Finished -|
-  |    （握手消息本身也可加密）         |
-  |=== 应用数据可开始 =================|
+```http
+GET /articles?page=2 HTTP/1.1
+Host: example.com
+Accept: text/html
 ```
 
-密钥材料提前塞进 ClientHello，服务器一轮就能完成密钥协商并回证书。弱算法被砍掉一批，前向保密（Forward Secrecy）也更干净——会话密钥不依赖长期私钥的「可解密历史」。
+把地址开头的 `https` 改成 `http`，服务器仍然可以收到同样几行字。区别是用 HTTP 直接传输的时候，中途经过的网络设备有机会看到 `page=2`，还可能在返回的文章里加上一段我原来没写过的内容。用了 HTTPS，浏览器和终止 TLS 的那台服务器之间传输的请求和响应，旁边的人很难读出原文，内容被改过也能被发现。
 
-0-RTT 还能把早期数据提前发出去，但对重放敏感。对我来说，API 写请求别轻易开 0-RTT；读多、可幂等的场景再考虑。
+不过我要是自己搭一台服务器，跟浏览器商量好怎么加密，再把一份我编的文章加密了发过去，前面这两件事我一样能做到。所以还得加一条，浏览器得确认刚才跟它商量的到底是不是 `example.com` 对应的服务器。
 
-## 证书在证明什么
+| 拿哪一段来比较 | 普通 HTTP | HTTPS |
+| --- | --- | --- |
+| 默认端口 | 80 | 443 |
+| 建好连接以后 | 可以直接发 HTTP 请求 | 先协商安全连接，连接可以复用 |
+| 请求路径、查询参数和正文 | 直接传输 | 在 TLS 保护的连接中传输 |
+| 中途修改响应 | HTTP 本身不提供完整性保护 | 接收方能发现认证校验失败 |
+| 对方是不是目标主机 | HTTP 本身不核实 | 浏览器验证证书和握手签名等信息 |
 
-证书把域名（以及可选组织信息）绑到公钥，由 CA 链背书。你可以：
+这里说的保护也有范围。走 CDN 的网站，浏览器到 CDN、CDN 到源站是两段连接。第一段用 HTTPS，不等于第二段也已经配好了。浏览器地址栏里也看不出来 CDN 拿什么办法跟源站通信。至于有没有人访问了某个 IP、传了多少数据，这些信息也不能指望靠 HTTPS 全藏起来。
+
+## 证书里有什么
+
+拿一份网站证书，用 OpenSSL 看一下。
 
 ```bash
 openssl x509 -in cert.pem -text -noout
 ```
 
-典型字段：`Issuer`、`Validity`、`Subject`、`Subject Alternative Name`、`Key Usage` / `Extended Key Usage`（TLS Web Server Authentication）、公钥算法（RSA 2048 或 ECDSA）。Subject 里的 CN 今天几乎只是遗迹；浏览器认的是 **SAN**。配证时务必把要用的主机名写进 SAN，别只改 CN 就以为够了。
+`Issuer` 是谁签发的，`Validity` 是哪段时间有效，`Subject Alternative Name`（SAN）里列的是这张证书能用在哪些名字上。还有一大段看起来没什么规律的数字，是公钥。
 
-### 验证级别
+比如证书里只有 `*.example.com`，访问 `www.example.com` 没问题，访问 `example.com` 或者 `a.b.example.com` 就不行了。所以经常会看到一张证书里既有 `*.example.com`，又单独写了一次 `example.com`。
 
-| 级别 | 验什么 | 速度 | 适用 |
-|------|--------|------|------|
-| DV | 域名归属 | 分钟级 | 个人站、多数产品 API |
-| OV | 域名 + 组织 | 天级 | 企业站要在证里露公司名 |
-| EV | 更严的组织核验 | 可到周级 | 金融 / 强合规话术 |
-
-绿色地址栏在很多浏览器里早已弱化。对我来说，别再把 EV 当「用户一眼更信任」的营销卖点；合规合同点名了再买。证书选型本身另有一篇写免费和商业怎么选。
-
-### 覆盖范围
-
-- **单域名**：`example.com`
-- **SAN 多域名**：`example.com`、`api.example.com`、`admin.example.com`（一张证挂多个不同主机名）
-- **通配符**：`*.example.com` 覆盖一级子域，一般**不含** `a.b.example.com`，也不自动等于裸域 `example.com`（裸域要另加）
-
-通配符省的是「子域很多、主机名事先不定」的运维，不是「更安全」。私钥面更大，泄露影响面也更大。
-
-## 证书链：叶证 alone 不够
+这几个名字我也可以自己填，浏览器凭什么相信呢？因为证书上有签发机构（CA）的数字签名。我自己改一个字，原来的签名就对不上了。可是用来验证这个签名的公钥又是谁给的呢？通常在另一本证书里。
 
 ```text
 根 CA（系统 / 浏览器预装）
@@ -126,53 +68,135 @@ openssl x509 -in cert.pem -text -noout
 叶证书（你的站点）
 ```
 
-例如 Let's Encrypt：`ISRG Root X1` → `R3`（或后续中间）→ `example.com`。根证客户端本地有；中间证要靠服务器在握手里带上。只配叶证、不配 `fullchain`，部分客户端验链会失败——手机、旧库、某些 Java 客户端特别容易踩。
+这么一层层往上找，最后找到操作系统或者浏览器本来就信任的根证书。平时给 Nginx 配的 `fullchain.pem`，通常是把网站自己的证书放在前面，后面跟着需要的中间证书。根证书就算跟着发过去，对方原来不信任，也不会因为你发给他一份就信任了。
 
-客户端大致检查顺序：
+这也能解释一个挺麻烦的现象。同一个站点，在自己电脑上打开好好的，换一台设备却提示证书有问题。有可能服务器少发了一张中间证书，自己的浏览器以前见过，正好还能找到，另一台设备却没找到。
 
-1. 有效期是否在窗口内  
-2. 主机名是否落在 SAN  
-3. 签名算法与签名是否正确  
-4. 链是否落到信任根（中间是否齐全）  
-5. 撤销状态（OCSP / CRL；有 stapling 则先看钉上的响应）  
+如果只想看几个最常用的字段，可以省掉前面那一大段公钥和扩展信息。
 
-任一步失败，浏览器就会红。运维侧最常见的人为事故是：续期只换了叶证、中间路径断了，或证书过期了 HSTS 还卡着。
+```bash
+openssl x509 -in cert.pem -noout -subject -issuer -dates -ext subjectAltName
+```
 
-## 对称、非对称、混合、套件名
+| 看到的字段 | 我一般会拿它跟什么比较 |
+| --- | --- |
+| Subject Alternative Name | 浏览器实际访问的主机名，尤其是有无 www 的两个地址 |
+| Not Before 和 Not After | 客户端的时钟以及下一次自动续期的时间 |
+| Subject 和 Issuer | 这张证书签给了谁，下一张中间证书应该找谁 |
+| Extended Key Usage | 如果有这项限制，是否包含 TLS 服务器认证 |
+| Public Key Algorithm | 这张证书用的是 RSA 还是椭圆曲线公钥，老客户端是否支持 |
 
-对称（AES-GCM、ChaCha20-Poly1305）：快，密钥分发难。常用 AES-128-GCM / AES-256-GCM，以及移动端常更香的 ChaCha20-Poly1305。  
-非对称（RSA 2048/4096、ECDSA、Ed25519）：好分发，慢。  
-HTTPS：非对称（或 ECDHE）换会话密钥，对称传业务数据——这就是混合加密。
+还有一类经常被放在一起讲的叫 DV、OV、EV。它们区分的是签发之前核验了哪些东西。DV 要确认域名控制权，OV 要核实组织信息，EV 对组织和申请授权的核实还有额外要求。这个区别跟网页用什么算法加密是两件事，费用放在[另一篇](/2026/ssl-certs-compare)里细说。
 
-加密套件名字可以拆开看（TLS 1.2 风格）：
+## 还缺一把私钥
+
+到现在为止，只能说明眼前这份证书确实是 CA 给这个域名签发的。开头我下载下来的那一份，一样能通过前面的检查。
+
+以一次用证书认证的 TLS 1.3 完整握手为例，省略掉一些细节，大致是这么个过程。
 
 ```text
-TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-     |     |         |           |
-   密钥交换  认证     对称加密      握手 MAC
+浏览器                                      服务器
+  | ---- ClientHello，支持的算法、密钥份额 ----> |
+  | <--- ServerHello，选定的算法、密钥份额 ---- |
+  | <--- EncryptedExtensions、Certificate ---- |
+  | <--- CertificateVerify、Finished -------- |
+  | ---- Finished --------------------------> |
+  | <========== HTTP 请求和响应 =============> |
 ```
 
-TLS 1.3 套件名单更短，AEAD 成标配。配置上优先 ECDHE + AEAD，禁用 RC4、DES、3DES、导出套件、匿名 DH。只禁了套件名、却还开着 TLS 1.0，等于没禁干净。
+注意 `CertificateVerify`。服务器要用自己保存的私钥，对这一次握手到目前为止的内容做签名。浏览器拿证书里的公钥就可以验证。每次握手的内容都不一样，连上一次的签名一起拿过来，也没用。
 
-## HSTS：强制以后只走 HTTPS
+所以配置 HTTPS 的时候有两个看起来很像的文件。一个是可以发给任何人的证书，另一个 `privkey.pem`，才是无论如何不能跟着发出去的东西。
 
-HSTS（HTTP Strict Transport Security）是一种响应头策略：浏览器记住之后，即使用户敲 `http://`，也会直接按 HTTPS 走，少一次可被剥离的明文跳转。
+## 网页用什么加密
 
-首次成功的 HTTPS 响应可以带：
+既然已经有了一对公私钥，是不是浏览器用公钥加密请求，服务器用私钥解开，再反过来把网页发给浏览器呢？
 
-```http
-Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+刚才那次握手里，双方一开始就各自给了对方一份临时的密钥交换材料。以 ECDHE 为例，双方结合自己保留的临时私有信息，各自算出相同的共享秘密，再从中派生出不同方向用的密钥。后面传网页用的是 AES-GCM 或者 ChaCha20-Poly1305 这样的对称加密算法，数据在路上被改过也能发现。
+
+这还有个好处。假如有人把今天的通信都录了下来，明年拿到了网站证书对应的私钥，只凭这把长期私钥，也没办法倒推出今天那次连接用的临时密钥。这就是常说的前向保密。
+
+有时候会在 TLS 1.2 的配置里看到这么长一串名字，`TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`。拆开看，ECDHE 用来协商密钥，RSA 用来认证，AES-128-GCM 保护传输的数据，SHA-256 用在这套协议的密钥派生等计算里。TLS 1.3 把密钥交换和签名算法分开协商，套件名就短了很多，比如 `TLS_AES_128_GCM_SHA256`。
+
+TLS 1.2 一次常规的完整握手通常需要两个往返，TLS 1.3 在第一次打招呼的时候就把密钥份额带上了，顺利的话一个往返就可以开始发请求。恢复以前的会话还可能用到 0-RTT。不过提前发出去的请求有被重复处理的风险，我不会拿下单这样的操作去省这一次往返。
+
+## SSL 和 TLS
+
+外面卖的还叫 SSL 证书，Nginx 的配置也叫 `ssl_certificate`，怎么说到握手就都改口叫 TLS 了？SSL 是早先那几版协议的名字，TLS 从 1.0 开始重新编号。名字沿用下来了，配置里允许协商的版本却得单独看。
+
+| 协议 | 发布年份 | 现在给普通网站配的时候 |
+| --- | --- | --- |
+| SSL 2.0 / 3.0 | 1995 / 1996 | 关掉 |
+| TLS 1.0 / 1.1 | 1999 / 2006 | 不再给新站点启用 |
+| TLS 1.2 | 2008 | 为仍在使用的客户端保留合适的套件 |
+| TLS 1.3 | 2018 | 双方都支持时优先用 |
+
+同样是 TLS 1.2，网上还能看到两种看起来不大一样的握手图。一种是客户端产生预主密钥，用证书里的 RSA 公钥加密后发过去。另一种却在服务器返回证书以后，又多了一步交换临时参数。前一种讲的是以前的 RSA 密钥交换，不能拿来解释前面那个 ECDHE 套件。
+
+把后一种也画一下，跟上面的 TLS 1.3 比较。
+
+```text
+浏览器                                         服务器
+  | ---- ClientHello --------------------------> |
+  | <--- ServerHello、Certificate --------------- |
+  | <--- ServerKeyExchange、ServerHelloDone ---- |
+  | ---- ClientKeyExchange --------------------> |
+  | ---- ChangeCipherSpec、Finished ------------> |
+  | <--- ChangeCipherSpec、Finished ------------- |
+  | ================ HTTP 数据 ================= |
 ```
 
-| 参数 | 含义 |
-|------|------|
-| `max-age` | 策略有效秒数；`31536000` ≈ 1 年 |
-| `includeSubDomains` | 扩到所有子域 |
-| `preload` | 表示你打算进浏览器预置列表 |
+上面几行是消息的先后次序，有些可以一起发出去，不能数一下箭头就说一共往返了几次。RSA 证书也可以拿来给临时交换的参数签名，所以看到证书是 RSA，同样推不出这次用的一定是老式的 RSA 密钥交换。
 
-Nginx：`add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;`（Apache 用 `Header always set …` 同值即可）。
+给 TLS 1.2 选套件时，Nginx 里可以看到这样的配置。这里只是几种常见组合，没列全。
 
-### 分阶段 rollout，别一步拉满
+```nginx
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ciphers 'ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305';
+ssl_prefer_server_ciphers off;
+```
+
+`ssl_ciphers` 里的名字没有开头的 TLS，写法也跟前面那一长串不完全一样。它主要管到 TLS 1.2，别把 TLS 1.3 的套件名加在这里，以为已经对新协议也做了限制。最后协商出什么还跟 Nginx 链接的 TLS 库、证书和客户端有关。
+
+如果担心多一次握手太慢，也得看这个页面实际上建了几次新连接。一个页面里有二十张同域名的图片，浏览器可以复用连接，HTTP/2 还可以在一个连接上同时发多个请求。把一次完整握手的耗时乘以二十，多半把这笔开销算大了。
+
+## 已经跳转了，为什么还要 HSTS
+
+把 HTTP 请求全部 301 到 HTTPS，看起来已经够了。可是浏览器第一次访问 `http://example.com`，得先把这个明文请求发出去，收到了服务器的答复，才知道应该跳转。我们前面说的那些检查，在收到这条 301 的时候一个也还没做。
+
+[HSTS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security) 的办法是，在一次成功的 HTTPS 响应里告诉浏览器，以后再访问这个域名，直接用 HTTPS。比如下面的配置让它先记一周。
+
+```nginx
+server {
+    listen 80;
+    server_name example.com;
+    return 301 https://example.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
+
+    add_header Strict-Transport-Security "max-age=604800" always;
+
+    root /var/www/example.com;
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+```
+
+配置项里还有不少 `ssl`，实际用的协议已经是 TLS 了。协议和套件的选择可以对照 [OWASP 的建议](https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html)。
+
+浏览器第一次来，还没有这条记录怎么办？可以考虑申请进[预加载列表](https://hstspreload.org/)。不过我会先把证书自动续期跑通，逐步延长 `max-age`，确认所有子域也都能用 HTTPS，再考虑 `includeSubDomains` 和预加载。公司里只要还有一个很久没人管的 HTTP 子站，用主域名替它做了这个决定，它就可能打不开了。
+
+下面几行是不同阶段的配置，实际只留其中一行。
 
 ```nginx
 # 1. 先短窗观察（约 1 周）
@@ -191,138 +215,79 @@ add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" alway
 add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
 ```
 
-申请 preload 前对照 [hstspreload.org](https://hstspreload.org/)：有效证、全子域 HTTPS、`max-age ≥ 31536000`、带 `includeSubDomains` 与 `preload`。加入预加载列表几乎很难快速撤销，移除可能要数月。证书过期时，HSTS 站点可能比「还能点高级绕过」更绝——这是特性也是风险。
+每次浏览器收到有效的 HSTS 响应头，都会重新计算过期时间。所以先设一周，过两天去掉这个头，原来来过的用户仍然可能记得上次的要求。要主动撤销，得在正常的 HTTPS 响应里发 `max-age=0`。如果站点已经连 HTTPS 都打不开了，想临时用 HTTP 告诉浏览器「刚才那条不算了」，它又怎么知道这句话是我说的呢？
 
-对我来说，HSTS 的收益是挡住 SSL 剥离；成本是续期纪律必须硬。续期不稳就先别 `preload`，甚至先别 `includeSubDomains`。
+申请预加载还要经过另外一道手续。只写上 `preload` 不会自动进浏览器的列表，从列表里移除也得等相应的版本更新。所以我会把它当成单独的一次决定。
 
-## 其他响应头：和 TLS 正交，但常一起配
+## 一起配置的几个响应头
 
-TLS 管传输；这些头管浏览器行为。常见一组：
+有些 Nginx 配置会紧挨着 HSTS 写上这几行。
 
 ```nginx
 add_header X-Frame-Options "SAMEORIGIN" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-# CSP 按业务收紧，别抄一条 unsafe-inline 就当完事
-# add_header Content-Security-Policy "default-src 'self'; ..." always;
 ```
 
-| 头 | 管什么 | 备注 |
-|----|--------|------|
-| `X-Frame-Options` | 点击劫持 / iframe | `DENY` / `SAMEORIGIN`；`ALLOW-FROM` 已废 |
-| `X-Content-Type-Options` | MIME 嗅探 | 固定 `nosniff` |
-| `Referrer-Policy` | Referer 怎么发 | 常用 `strict-origin-when-cross-origin` |
-| `Permissions-Policy` | 传感器 / 摄像头等 | 按功能关掉不用的 |
-| CSP | 资源来源 | 主防线；`frame-ancestors` 可替代部分 XFO |
-| `X-XSS-Protection` | 旧 XSS 过滤器 | 已过时，现代浏览器靠 CSP |
+一行管网页能否被嵌到别的页面里，一行影响浏览器怎么处理文件类型，后两行分别管跳转时会带上多少来源信息，以及页面可以用哪些设备能力。跟前面协商的 AES、RSA 都没有关系。比如我的一个页面本来就要嵌到别的站点里演示，照搬 `SAMEORIGIN`，对方看到的很可能只剩下一个空框。CSP 和这几项的关系在[这篇文章](/2026/web-security-basics)里举了例子。
 
-点击劫持优先 `frame-ancestors`，`X-Frame-Options` 可作过渡。细节另一篇写防护栈时再展开。
+## 证书还没到期
 
-## OCSP Stapling：别让每个访客去问 CA
+证书明年才过期，今天发现私钥泄露了，总不能等到明年再作废。所以除了到期时间，还有吊销这件事。CA 可以发布吊销列表（CRL），也可以提供在线查询（OCSP）。支持 OCSP Stapling 时，服务器能把 CA 签过名的状态响应一起发给客户端，省掉另外一次查询。
 
-传统 OCSP：浏览器直询 CA「这张证吊销了吗」。问题有三：隐私（CA 知道谁在看哪站）、延迟（多一跳）、可用性（OCSP 端点挂了，策略严的客户端会难受）。
+以前不少 Nginx 的配置例子都会顺手打开 `ssl_stapling`。不过 [Let's Encrypt 已经停止提供 OCSP 服务](https://letsencrypt.org/2024/12/05/ending-ocsp/)，用它的证书就不用照抄这几行了。
 
-Stapling：服务器定期自己拉状态，握手时把带签名的 OCSP 响应「钉」在证书旁。客户端验的是这份响应，不必再出站问 CA。
+如果 CA 仍然提供 OCSP，可以先看看网站证书里给的响应地址。
+
+```bash
+openssl x509 -in cert.pem -noout -ocsp_uri
+```
+
+在 [Nginx 的 SSL 模块](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_stapling)里，这几行分别控制要不要附带响应、验证响应时信任哪些证书，以及怎么解析响应服务的地址。路径和 DNS 要按实际环境填，信任文件要包含验证所需的签发机构、中间和根证书。
 
 ```nginx
 ssl_stapling on;
 ssl_stapling_verify on;
-ssl_trusted_certificate /etc/letsencrypt/live/example.com/chain.pem;
-resolver 8.8.8.8 1.1.1.1 valid=300s;
+ssl_trusted_certificate /etc/nginx/ca/issuer-and-roots.pem;
+resolver 192.0.2.53 valid=300s;  # 示例地址，换成自己的 DNS
 resolver_timeout 5s;
 ```
 
-`ssl_trusted_certificate` 要用能验 OCSP 签名的链（常见是中间+根或 CA 提供的 chain）。验证：
+服务端配完以后，可以这样看它有没有把响应发出来。
 
 ```bash
 openssl s_client -connect example.com:443 -servername example.com -status < /dev/null 2>&1 \
   | grep -A2 "OCSP Response Status"
 ```
 
-期望看到 `successful`。若一直没有 stapling，先查解析器、中间证路径、以及服务器出站是否拦了 OCSP URL。
+这里没有输出，有可能是服务器还没取到响应，也有可能证书里根本没有对应的服务。得先弄明白用的 CA 怎么发布吊销信息，不能拿这个命令有没有匹配到一行字，作为所有站点的验收条件。
 
-## 一份可抄的 Nginx 骨架
+## 哪一层出了问题
 
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name example.com www.example.com;
+配置改完，我会从外面看一下这个域名到底发出了哪几张证书。尤其前面还有 CDN 或者负载均衡的时候，我刚才换的那张证书，可能根本就没发到浏览器手里。
 
-    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
-
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers 'ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305';
-    ssl_prefer_server_ciphers off;
-
-    ssl_session_cache shared:SSL:10m;
-    ssl_session_timeout 10m;
-    ssl_session_tickets off;
-
-    ssl_stapling on;
-    ssl_stapling_verify on;
-    ssl_trusted_certificate /etc/letsencrypt/live/example.com/chain.pem;
-    resolver 8.8.8.8 1.1.1.1 valid=300s;
-    resolver_timeout 5s;
-
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-
-    root /var/www/example.com;
-    index index.html;
-
-    location / {
-        try_files $uri $uri/ =404;
-    }
-}
-
-server {
-    listen 80;
-    server_name example.com www.example.com;
-    return 301 https://$host$request_uri;
-}
+```bash
+openssl s_client -connect example.com:443 -servername example.com -showcerts </dev/null
 ```
 
-`fullchain.pem` 不是装饰。会话票据（`ssl_session_tickets`）在多机轮换密钥没设计好时会伤前向保密，单机可先关，或按发行版文档管 ticket key。HTTP/2 用 `listen 443 ssl http2`；后面上 HTTP/3 再另开 `quic` 监听。路径、域名一律按你自己的站改，别把示例域名原样搬进生产。
+`-servername` 指定握手里带的主机名。同一台机器上放了好几个网站，连到 IP 却没告诉它要看哪个网站，拿到的可能是默认站点的证书。`-showcerts` 只是把对方发过来的链列出来。还要验证名字和证书链的话，可以在有相应根证书的环境里这样试。
 
-## 怎么验
+```bash
+openssl s_client -connect example.com:443 -servername example.com \
+  -verify_hostname example.com -verify_return_error </dev/null
+```
 
-**SSL Labs**：[ssllabs.com/ssltest](https://www.ssllabs.com/ssltest/) —— 看证书有效性、协议、套件、已知漏洞、综合分（A+ / A / B / C / F）。
+我会把看起来很像的几个故障分开处理。
 
-**testssl.sh**：`./testssl.sh example.com`（仓库 [drwetter/testssl.sh](https://github.com/drwetter/testssl.sh)），命令行扫弱套件与旧协议。  
-**nmap**：`nmap --script ssl-enum-ciphers -p 443 example.com`。
+| 现象 | 先看什么 |
+| --- | --- |
+| 只有去掉 www 才能打开 | 两个名字是不是都在 SAN 里，重定向之前的站点也要有证书 |
+| 自己能打开，另外一台机器不行 | 中间证书有没有漏，根证书、系统时间和协议支持有什么不同 |
+| 磁盘上的证书已经更新，外面看到的还是旧日期 | Nginx 有没有加载成功，域名是否指向另一台负载均衡或 CDN |
+| 主站正常，一个子站突然打不开了 | 父域名最近有没有加上 includeSubDomains |
+| 老客户端升级服务端后连不上 | 核对协议、签名算法和套件交集，再判断还要不要兼容这个客户端 |
 
-对我来说，上线后先跑一遍 SSL Labs，看链和协议两项有没有红字；改完配置再扫一次，别只信「reload 成功」。
+以前经常把 Heartbleed、POODLE、BEAST 列在一起。放到维护上区别很大，前一个涉及有问题的 OpenSSL 实现，需要更新软件，评估密钥是否泄露，必要时换密钥和证书。后两个涉及旧版协议和加密方式，继续保留 SSL 3.0、TLS 1.0 等老配置才是要先解决的事情。改一次 `ssl_ciphers` 并不能替代更新系统里的库。
 
-## 常见漏洞与对应旋钮
-
-| 问题 | 大致挂在哪 | 你这边怎么挡 |
-|------|------------|--------------|
-| SSL 剥离 | 中间人把 HTTPS 降成 HTTP | HSTS + 全站 301，别只靠「用户记得敲 https」 |
-| Heartbleed | 旧 OpenSSL 1.0.1–1.0.1f | 升级 OpenSSL / 发行版包，换过私钥的要重签 |
-| POODLE | SSL 3.0 | 禁用 SSL 3.0（今天应早已关掉） |
-| BEAST | TLS 1.0 | 只用 TLS 1.2+ |
-| 弱套件 | RC4、DES、3DES、导出套件 | 显式 cipher 列表 + 禁旧协议 |
-
-只关套件名、却还开着 TLS 1.0，等于没关干净。证书链缺中间、HSTS 开了续期挂了、stapling 配了但 resolver 不通——这些比「听说过某个 CVE 名字」更常在现网炸。
-
-## 性能旋钮与收口清单
-
-性能侧常一起拧：HTTP/2、会话缓存、OCSP Stapling、TLS 1.3、链完整但别塞多余证。证书自动续期是否**真的成功**，比「曾经申请到过」重要；续期监控比再抠一档 cipher 更值钱。
-
-收口前可以勾一遍：
-
-- [ ] TLS 1.2+ 已开，SSL 2/3、TLS 1.0/1.1 已关  
-- [ ] 强套件（ECDHE + AEAD），无 RC4 / 3DES / 导出套件  
-- [ ] `fullchain` 完整，SSL Labs 链无红  
-- [ ] HSTS 已按阶段 rollout（别一步 preload）  
-- [ ] 常用安全头已配；CSP 按业务收紧  
-- [ ] OCSP Stapling 开启且 `openssl … -status` 能看到 successful  
-- [ ] HTTP→HTTPS 301；会话缓存合理  
-- [ ] 续期自动化 + 到期告警；SSL Labs / testssl 能定期跑  
-
-对我来说，HTTPS 要一起收口的是协议版本、证书链、续期、HSTS 分阶段和 stapling。下一步你可以先对现网跑一遍 SSL Labs，看链和协议两项有没有红字。
+公网站点也可以用 [SSL Labs](https://www.ssllabs.com/ssltest/) 检查证书链和协议。至于 CA 是怎么确认一个域名归谁管理的，另写在了 [ACME 这篇文章](/2026/dns-acme-challenge)里。

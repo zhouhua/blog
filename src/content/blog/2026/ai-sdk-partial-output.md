@@ -1,6 +1,6 @@
 ---
 title: streamText 怎么流式吐结构化对象
-description: 用 AI SDK 的 streamText / partialOutputStream，在 schema 未齐时也能流式渲染结构化对象。
+description: 一道菜的做法还没生成完，菜名和配料已经可以看了。用 AI SDK 的 partialOutputStream 把它们先显示出来。
 tags:
   - AI
   - AI SDK
@@ -12,35 +12,21 @@ type: post
 date: 2026-09-23 00:30:00
 ---
 
-说到结构化输出，很多人会想到：给模型一份 schema，等它吐完一整段 JSON，再 `parse`、再校验。是的，能走通。不过字段一多、嵌套一深，界面就只好空着转圈——文字早就在流了，对象却还在等整包到齐。
+让 AI 写一份菜谱，菜名、配料和做法分开显示。假如返回的是一段 Markdown，模型写到哪儿，就可以看到哪儿。可是为了方便排版，我要求它按下面的格式返回 JSON。
 
-AI SDK 6 起，这件事收进了 `streamText` 的 `output`。这篇只谈这一条：
+```json
+{
+  "name": "千层面",
+  "ingredients": [{ "name": "面粉", "amount": "200 克" }],
+  "steps": ["……"]
+}
+```
 
-`streamText` + `Output.object({ schema })` → `partialOutputStream`
+等它写到「面粉」的时候，菜名早就有了，配料也可以开始往表格里填了。可这时拿已经收到的字符串去做 `JSON.parse`，连菜名都拿不到，后面的引号、括号还没写完呢。
 
-边生成边拿到一份还在变完整的对象。
+## 看看中间结果
 
-## `streamObject` 为啥被弃用了
-
-如果你还在用 `streamObject`，迁移指南的对应关系很机械：`schema` 改挂到 `Output.object({ schema })` 上，`partialObjectStream` 改名 `partialOutputStream`，完整结果从 `result.object` 换成 `result.output`。`generateObject` 一样，改走 `generateText` + `Output`。
-
-弃用不是因为流式对象没人要了。官方 PR（[#10754](https://github.com/vercel/ai/pull/10754)）的说法更直：`streamObject` 相对 `streamText` 长期少半截能力，工具调用尤其吃亏。社区 issue 也差不多围着这些转——reasoning、`toDataStreamResponse`、自定义数据、`onChunk`、两边对不齐的 `onFinish`。每补一项，就多维护一条平行 API。
-
-「对象专用入口」听起来干净。可是结构化输出本来就是生成结果的一种形状，不该另起一套生命周期。`streamText` 能接 `output` 之后，再留一个几乎同构、能力却更窄的 `streamObject`，文档和迁移只会一直分叉。
-
-现在的用法是：还走 `streamText`；要什么形状，用 `Output.object` / `array` / `choice` / `json` 说清楚。工具和结构化输出可以塞进同一次请求——旧 API 长期够不着的，正是这个。
-
-## 不接 SDK 时，大家怎么凑合
-
-等完整对象：`generateObject`，或现在的 `generateText` + `Output.object`。类型和校验一次到位，交互上就是提交之后干等。
-
-自己拼流：模型吐文本，前端拼字符串，再反复 `JSON.parse`。半截 JSON 会炸，字段对不上还得自己兜；schema 和 UI 状态各写一套，过两周就漂了。
-
-第二种看起来更「流式」。可你要的通常不是字符串在动，而是对象上已经写稳的字段能先上屏。拼字符串只是手段，校验和类型全推回自己手里。
-
-SDK 现在的做法是：schema 照旧声明；流的过程中给你 deep partial；结束后再给校验过的完整对象。`streamObject` 以前干的就是这个，弃用之后挂到 `streamText` 上了。
-
-## 写法其实就这几行
+AI SDK 6 里可以这样写。
 
 ```ts
 import { streamText, Output } from 'ai';
@@ -71,33 +57,66 @@ for await (const partial of partialOutputStream) {
 const finalObject = await output; // 完整，且按 schema 校验过
 ```
 
-`streamText` 还是原来那条生成路径，不是另开一个「只做 object」的门。`Output.object({ schema })` 负责声明最终形状（Zod、Valibot、JSON Schema 都行），完整结果会校验。`partialOutputStream` 则每来一截模型输出，就推一份当前能解析出来的部分对象。
+这里定义的 `recipeSchema` 要求每一项配料都有名称和用量，不过循环里拿到的对象，可能连 `ingredients` 都没有。过一会儿再看，大致会经历这么几个过程（为了方便看，例子换成了中文）。
 
-完整结果等 `await output`；过程中看 `partialOutputStream`。后者不会假装已经通过 schema——官方也写了，数据没长齐，没法做完整校验。落到 UI，就是字段可能缺席，别假设 `ingredients[0].amount` 一定在。
+```text
+{ name: '千层面' }
+{ name: '千层面', ingredients: [{ name: '面粉' }] }
+{ name: '千层面', ingredients: [{ name: '面粉', amount: '200' }] }
+{ name: '千层面', ingredients: [{ name: '面粉', amount: '200 克' }] }
+```
 
-## 半截字段比 schema 更早炸
+有两个细节。每次拿到的都是到目前为止能解析出来的整个对象，所以把这一次的配料追加到上一次的数组里，表格里就会有好几行面粉。另外，`amount` 已经有值了，类型也是字符串，甚至已经符合这个字段的定义了，可「200」后面还有个「克」没出来。
 
-流刚开始可能只有 `{ name: "Las…" }`，过一会儿才有 `ingredients: [{ name: "pasta" }]`，`amount` 还没到。你要是直接 `map` 进表格、不写可选链，运行时错误往往比最终校验失败来得更早。
+所以显示菜谱的时候，可以用最新的对象更新页面，缺的字段先空着。在 React 里用 `useObject` 也是一样的，写成 `object?.ingredients?.[0]?.amount`，中间哪一层都可能还没有。要把这份菜谱保存下来，还是等 `await output` 拿到通过完整校验的结果。
 
-React 里可以用 `useObject`：schema 前后端共用，拿到的 `object` 同样是 partial，JSX 里照样得 `notification?.name`。服务端还是 `streamText` + `Output.object`，把流交给客户端。
+这里的 `partial` 可以按 `DeepPartial` 去理解。平时写 `Partial<Recipe>`，只会把菜名、配料和步骤这三个字段变成可选，到了配料数组里面，每一项还是得有名称和用量。可是前面的例子里，连数组里的那一项也在一点点地生成。所以只在最外面判断了一下 `ingredients` 存不存在，后面直接写 `item.amount.trim()`，仍然可能出错。
 
-对我来说，值不值得上流式结构化，就看一件事：对象还没长齐时，用户能不能先看见已经稳的那几块。菜名先出来、配料一条条冒——比干等整包 JSON 像样。若下一步是写库、下单、调 API，必须字段全合法，那就别装流式，直接 `generateText` + `Output.object`，等 `output` 过了再往下走。
+另外，显示的时候不一定要给每个值都补一个默认值。用量还没出来，单元格暂时空着是很自然的。给它补上一个 0，用户大概就要奇怪，放 0 克面粉，怎么做千层面呢？
 
-## `elementStream` 管的是另一层
+## 一次出来一条
 
-若要的是一串同类元素，可以用 `Output.array({ element })`，消费 `elementStream`：每冒出一条完整且已校验的元素，推一次。
+假如换个需求，一次推荐十道菜，每道菜做成一张卡片。我希望第一道菜写完就把卡片显示出来，第二道菜写到一半的时候先不用管它。这时候可以换个写法。
 
-`partialOutputStream` 推的是整棵树的当前快照，里面可以夹着没写完的字段；`elementStream` 推的是「这一条已经合格，可以单独用」。通知列表、卡片瀑布更适后一种；一张表单、一份嵌套配置更适前一种。
+```ts
+const { elementStream } = streamText({
+  model: yourModel,
+  output: Output.array({ element: recipeSchema }),
+  prompt: '推荐十道菜，分别给出配料和做法。',
+});
 
-选错会很难看。在 partial 里把半截元素当完成品塞进列表，用户会看到空白行，或者刚出现又改掉的脏数据。
+for await (const recipe of elementStream) {
+  console.log(recipe.name, recipe.ingredients);
+}
+```
 
-## 错误常常在流里面
+`elementStream` 每次给出一个完整的、已经校验过的数组元素。这次就可以往列表里追加了。
 
-`streamText` 一开始就推流。中途出错，经常进流本身，而不是你外面的 `try/catch`。挂个 `onError` 打到监控，再决定 UI 停在最后一份 partial，还是清掉。
+还有一种情况，生成完菜谱以后，下一步是根据用量生成采购单，中间过程根本没人看。那就直接用 `generateText` 配合 `Output.object`，等完整结果好了。
 
-完整对象校验失败，是另一类错误（比如 `NoObjectGeneratedError`）。前面渲染过半截，最后 `await output` 仍可能挂——这两件事可以同时发生。产品上得先想好：半截要不要留，能不能标成「未确认」。
+## 原来的 streamObject
 
-对我来说，schema 从来不是难点。难的是半成品能不能安全地出现在界面上，以及哪些字段可以早亮、哪些必须等校验过。
+以前用过 `streamObject` 的话，上面的例子应该很眼熟。迁移时把 `schema` 放进 `Output.object({ schema })`，`partialObjectStream` 改成 `partialOutputStream`，最后的 `result.object` 改成 `result.output`。
+
+为什么要换一套写法？[当时的 PR](https://github.com/vercel/ai/pull/10754) 里提到了工具调用。假如写菜谱之前还得先查一下冰箱里有哪些东西，原来 `streamText` 已经能做的事情，到了 `streamObject` 还得再实现一遍。现在给 `streamText` 加上 `output`，同一次生成就能用上这两种能力。
+
+迁移时有几个名字容易记混，我把它们放在一起。
+
+| 原来的写法 | AI SDK 6 |
+| --- | --- |
+| `generateObject` | `generateText` 配合 `output` |
+| `streamObject` | `streamText` 配合 `output` |
+| `schema` | `Output.object({ schema })` |
+| `result.partialObjectStream` | `result.partialOutputStream` |
+| `result.object` | `result.output` |
+
+这里的 schema 用了 Zod，也可以按项目原来的习惯用其他支持的 schema。结果如果只需要从几个选项里选一个，还有 `Output.choice`。只要求返回 JSON，跟要求它符合一份菜谱的格式，也要分开看。
+
+## 菜谱没写完
+
+最后还有个容易忽略的情况，页面上已经显示了大半份菜谱，生成仍然可能失败。流里的错误可以在 `onError` 里记录，最后等 `output` 时也要处理校验失败的情况。已经显示的部分可以留给用户看，保存按钮得等到确实拿到完整结果以后再开放。
+
+比如网络中断了，可以留着已经收到的几行，提示用户生成中断了。模型倒是正常结束了，可少了一项必填的用量，最后拿结果时仍可能收到 `NoObjectGeneratedError`。所以只在最外面给 `streamText` 那一次调用加个 `try/catch`，覆盖不了后面读流和等待最终结果时发生的事情。
 
 ## 延伸阅读
 
