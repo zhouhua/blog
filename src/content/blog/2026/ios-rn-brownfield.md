@@ -1,6 +1,6 @@
 ---
-title: 在存量 iOS App 里嵌 React Native：独立 Framework + 自建 OTA
-description: 同一个入口，今天打开 H5，明天换成 React Native，已经装在用户手机上的老版本怎么办？
+title: 在现有 iOS App 中接入 React Native
+description: 我们在 Swift 工程里单独建了一个 Framework 来运行 React Native。从页面路由、原生通信到资源打包，聊聊新页面怎么接入，以及远程更新时怎样保证 JS 和图片版本一致。
 tags:
   - iOS
   - React Native
@@ -14,21 +14,19 @@ type: post
 date: 2026-10-14 17:30:00
 ---
 
-一个 iOS App 用 Swift 写了好几年，里面也陆续加了几个 H5 页面。现在想挑其中一个，用 React Native 重写一下。改完以后，原来从首页点进去的地方、消息里的链接、其他页面跳转过来的地方，是不是都得跟着改一遍？
+我们给一个用 Swift 和 UIKit 开发的 iOS App 接入了 React Native（下面简称 RN）。已有的页面、导航和登录逻辑都保留，挑了几个新页面用 RN 开发，为以后在 Android 上复用这些页面做准备。
 
-还有个更麻烦的问题。新版本已经发到 App Store 了，用户却没有升级。这时候给他发一条消息，点开以后应该看到哪个页面？
+在 Xcode 里，我们给 RN 单独建了一个 Framework Target。对主工程来说，打开一个 RN 页面，跟原来打开 H5 页面差不多，都是往导航栈里放一个 `UIViewController`。区别在于，一个里面装的是 `WKWebView`，另一个装的是 `RCTRootView`。
 
-我觉得把这个问题想清楚了，在老项目里引入 React Native（下面简称 RN）就容易理解多了。登录、支付、聊天、推送这些已经做好的功能都照旧，甚至原来那个 H5 页面也不妨先留着。
+我们发布的 App 里，JS 和图片都随安装包一起分发。后来我们也搭了一套 OTA 更新服务，尝试把这部分资源单独发布。几个页面共用同一个 JS bundle，改了其中一个页面，其他页面什么时候开始用新包，也就成了需要考虑的问题。
 
-![宿主经独立 Framework 挂 JS，再接自建 OTA](./ios-rn-brownfield-shape.png)
+## 从原生入口打开 RN 页面
 
-这种在原有的原生工程里嵌入 RN 的做法，通常叫 Brownfield。要是另外做一个 RN App，原来已经有的账号、导航、消息跳转就得考虑怎么在两个 App 之间接起来。为了试一个页面，先让用户装两个 App，成本实在有点高。
+在已有原生应用中嵌入 RN，通常叫 [Brownfield](https://reactnative.dev/docs/0.79/integration-with-existing-apps)。我们先处理了一个跟 RN 本身没什么关系的问题，调用方怎么指定要打开的页面。
 
-放在原来的包里，也用不着一开始就把 OTA 做完。只把 RN 的 bundle 随商店包一起发，先试一下从不同入口打开、登录状态变化、返回上一页、杀掉进程以后重新进来，往往就能发现不少原来只在 H5 容器里处理过的事情。
+同一个页面既可以从首页进去，也可以从消息里点进去。要是两个地方写的都是 H5 地址，改用 RN 时，就得把这两个入口都找出来改掉。以后想临时切回 H5，还得再改一次。
 
-## 这个按钮打开什么
-
-假如原来写的是「打开某个网址」，换成 RN 以后改成「打开某个 RN 组件」，下次再换实现，所有知道这件事的地方还得再改一遍。所以我会给页面取个名字，比如 `feature.a`，调用的地方只管告诉 `PageRouter` 我要打开这个页面。
+我们给这类页面分配一个固定的 `pageKey`。入口只传这个名字，宿主里的 `PageRouter` 根据路由表决定创建哪一种容器。下面把具体的页面名换掉了。
 
 ```json
 {
@@ -37,154 +35,165 @@ date: 2026-10-14 17:30:00
     "feature.a": {
       "type": "dynamic",
       "moduleName": "FeaturePageA",
-      "minAppVersion": "1.0.0"
+      "minAppVersion": "2.3.0"
     },
     "feature.b": {
       "type": "h5",
-      "url": "https://cdn.example.com/h5/feature-b/index.html",
-      "minAppVersion": "1.0.0"
-    },
-    "settings.about": {
-      "type": "native",
-      "className": "AboutViewController"
+      "url": "https://cdn.example.com/feature-b/index.html"
     }
   }
 }
 ```
 
-这三个例子分别对应 RN、H5 和原生页面。H5 用 WKWebView，原生页面交给已有的 ViewController，RN 要多做一个容器。不管装的是什么，导航栈还在原来的 App 里。
+打开 `feature.a`，路由器拿到 `FeaturePageA`，把它交给 RN 容器。打开 `feature.b`，H5 容器拿到的是一个网址。已有的原生页面仍然走原来的跳转逻辑。
 
-![宿主用 page_key 打开 H5 或 RN，资源与清单分开放](./ios-rn-brownfield-overview.png)
+![原生导航、H5 容器、RN Framework 和更新服务的关系](./ios-rn-brownfield-overview.png)
 
-有了这层关系，给一小部分用户试用新页面就很方便了。业务接口可以按用户或者实验组返回配置，CDN 上放一份公共配置，App 里再带一份 `defaults.json`。前面加个短时间的内存缓存，免得每点一次按钮都要等一次请求。
+最早设计时考虑过把公共路由表也放到 CDN 上。实际接入时，App 内置一份默认路由表，远程配置从接口获取，按 `pageKey` 覆盖本地配置，内存里缓存 15 分钟。打开页面只查已有的路由表。内容分发用的 CDN 留给 H5、JS 和图片。
 
-不过上面 JSON 里的 `minAppVersion` 只是个条件，写上它不会自动变出一个可用的老页面。版本不够的时候，得能找到原来的 H5 配置。更早的 App 如果压根儿不认识 `dynamic` 这个类型，服务端就只给它发它看得懂的配置。
+这里有个容易误会的地方。给 `feature.a` 写上 `minAppVersion: "2.3.0"`，装着 2.2.0 的用户点击以后，会自动打开以前的 H5 页面吗？
 
-## RN 放在哪儿
+我们这里不会。远程配置已经按 key 覆盖了本地配置，版本检查失败只会得到一个版本不支持的错误。要让老版本继续打开 H5，服务端就得根据客户端上报的 App 版本，给它返回原来的 H5 路由。更早的客户端连 `dynamic` 这个类型都不认识，在解析配置时就可能出错，根本走不到版本判断那一步。
 
-从首页打开那一个页面，实际需要宿主做的事情很少。给一个组件名，传几个参数，拿回来一个可以放进页面的 View。所以我会在 Xcode 里单独建一个 Framework Target，下面叫 `HostDynamic`，把启动 RN、加载 JS 和创建 View 的事情都放进去。主工程链接这个 Framework，业务代码里不用到处 `import React`。
+## 把 RN 放进独立的 Framework
+
+我希望主工程里用到 RN 的地方尽量少。创建页面时，宿主给出组件名和初始参数，拿回一个 `UIView`。反过来，RN 要获取登录信息、关闭页面、打开原生页面，也只需要知道宿主提供了哪些方法。
+
+所以我们把 RN、Hermes 和 Native Module 的依赖放进一个独立的 Framework。主工程链接这个 Framework，具体业务仍然放在主工程里。下面用 `HostApp` 和 `HostDynamic` 分别表示这两个 Target。
 
 ```text
 apps/
-  ios/HostApp/                 # 既有 Xcode 工程
-    Podfile
-    HostDynamic/               # 新建 Framework target（RN 只挂这里）
-    HostApp/
-      Modulars/Dynamic/        # PageRouter、DynamicPageVC、H5 容器
-      Resources/Dynamic/       # 内置 main.jsbundle + assets（发版兜底）
-  mobile-rn/                   # 独立 RN 工程
-    index.js                   # AppRegistry.registerComponent(...)
-    app.json                   # runtimeVersion、updates.url、证书
-    certs/certificate.pem      # Updates 代码签名公钥（可提交）
+├── ios/HostApp/
+│   ├── Podfile
+│   ├── HostApp/
+│   │   ├── Dynamic/              # 路由、容器、原生能力的实现
+│   │   └── Resources/Dynamic/    # 内置 JS 和图片
+│   └── HostDynamic/              # RN 运行时和 Native Module
+└── mobile-rn/
+    ├── index.js
+    ├── react-native.config.js
+    ├── scripts/rn-pod-config.js
+    └── src/
 ```
 
-这样安排还有个好处。以后要升级 RN、Hermes，或者某个依赖里带了原生代码，起码知道先从哪个 Target 查起。当然最后还是一起链接进同一个 App，两个 Target 如果依赖了不兼容的版本，光拆个目录解决不了。
+独立的是依赖和代码的组织方式。两个 Target 最后还是要一起编译、链接，装进同一个 App。比如我们这次用的是 RN 0.79.2，工程的最低系统版本调到了 iOS 15.1。单独建一个 Target 并不能让原来的 App 继续在更低的系统版本上加载它。
 
-下面是 Podfile 的一个例子，按 RN 0.76 这一代的工程写法，最低系统版本取 iOS 15.1。`rn-pod-config.js` 是项目自己提供的自动链接配置脚本，实际项目得按所用的 RN 版本和目录来改。
+### CocoaPods 怎么找到 JS 工程
+
+按上面的目录，`pod install` 在 `apps/ios/HostApp` 里执行，RN 的 `package.json` 和 `node_modules` 却在 `apps/mobile-rn`。Podfile 要找到 RN 的依赖，RN 的命令行工具也得知道 iOS 工程在哪里。
+
+下面是 Podfile 里跟这两个 Target 有关的部分，省略了原有的 Pods、Expo 配置和个别依赖的编译设置。
 
 ```ruby
 platform :ios, '15.1'
 
 rn_root = File.expand_path('../../mobile-rn', __dir__)
 ENV['NODE_PATH'] = File.join(rn_root, 'node_modules')
-
-require_relative "#{rn_root}/node_modules/react-native/scripts/react_native_pods"
+require File.join(rn_root, 'node_modules/react-native/scripts/react_native_pods')
 prepare_react_native_project!
 
 target 'HostDynamic' do
   use_frameworks!
-  config = use_native_modules!(['node', "#{rn_root}/scripts/rn-pod-config.js"])
+  command = ['node', File.join(rn_root, 'scripts/rn-pod-config.js')]
+  config = use_native_modules!(command)
   use_react_native!(
     :path => config[:reactNativePath],
     :app_path => rn_root,
     :config_file_dir => rn_root,
-    :fabric_enabled => true,
-    :hermes_enabled => true
+    :hermes_enabled => true,
+    :fabric_enabled => true
   )
 end
 
 target 'HostApp' do
   use_frameworks!
-  # 原有业务 Pods，不要把 RN 塞进来
+  # 保留原来的业务依赖
 end
 
 post_install do |installer|
-  react_native_post_install(installer, "#{rn_root}/node_modules/react-native")
+  react_native_post_install(installer, File.join(rn_root, 'node_modules/react-native'))
 end
 ```
 
-这里最值得注意的是路径。`pod install` 在 `apps/ios/HostApp` 下跑，`node_modules` 却在旁边的 `apps/mobile-rn` 里。Node、CocoaPods、Metro 和 Expo 的自动链接都得找得到同一个 JS 工程。用 pnpm 时，如果依赖的解析方式要求平铺，可以在 RN 工程的 `.npmrc` 配置 `node-linker=hoisted`，先看清楚最后被提升到了哪一级。
-
-## 从 Swift 到 JS
-
-JS 入口注册组件。
+这里的 `rn-pod-config.js` 是我们自己写的。把脚本放在 RN 工程下面，Node 解析 `require` 时可以从脚本所在目录往上找到依赖。再把工作目录切到 RN 工程根目录，让 CLI 从这里读取项目配置。
 
 ```js
-import { AppRegistry } from 'react-native';
-import FeaturePageA from './src/pages/FeaturePageA';
+const path = require('node:path')
 
-AppRegistry.registerComponent('FeaturePageA', () => FeaturePageA);
+process.chdir(path.resolve(__dirname, '..'))
+process.argv = [process.execPath, __filename, 'config']
+require('@react-native-community/cli').run()
 ```
 
-再回头看前面的路由表，`feature.a` 对应的 `moduleName` 正好就是这里注册的 `FeaturePageA`。宿主拿到这个名字以后，就可以让 Framework 创建页面了。下面省略了布局和加载失败时的处理，`HostDynamicRuntime` 是自己封装的接口。
+另一个方向在 `mobile-rn/react-native.config.js` 里指定。
 
-```swift
-final class DynamicPageViewController: UIViewController {
-  func load(moduleName: String, props: [String: Any]) {
-    HostDynamicRuntime.prepareIfNeeded()
-    guard let root = HostDynamicRuntime.makeRootView(
-      moduleName: moduleName,
-      initialProperties: props
-    ) else { return }
-    view.addSubview(root)
+```js
+module.exports = {
+  project: {
+    ios: { sourceDir: '../ios/HostApp' }
   }
 }
 ```
 
-反过来，页面要知道用户有没有登录，点了返回要关掉当前页面，点了另一个入口又要去一个原生页面，这些事情谁来做？
+排查自动链接的问题，我会先在 Podfile 所在目录执行 `node ../../mobile-rn/scripts/rn-pod-config.js`，检查输出里的三项。
 
-原来的 H5 页面其实已经遇到过一遍了。我会沿用那套 JSBridge 的叫法，比如 `getApiBaseUrl` 取接口地址，`close` 关页面，`navigateNative` 传一个 `pageKey` 让宿主跳转，`trackEvent` 记埋点。需要登录态的地方由宿主按页面权限提供。H5 通过原来的 JSBridge，RN 通过 Native Module，最后都调到宿主注入的 delegate。登录、网络请求那套业务逻辑就不用搬进 Framework 了。
-
-| JS 里的调用 | 宿主需要知道什么 |
+| 字段 | 应该指向 |
 | --- | --- |
-| `getAuthToken` | 当前页面是否可信、允许用哪一份登录凭证 |
-| `getApiBaseUrl` | 正在访问哪一套业务环境 |
-| `close` | 这个页面是 push 进来的还是 present 出来的 |
-| `navigateNative({ pageKey })` | 目标页面是否存在，当前用户能不能访问 |
-| `trackEvent` | 事件名和参数跟原来的 H5 是否能对应上 |
+| `root` | `apps/mobile-rn` |
+| `reactNativePath` | `apps/mobile-rn/node_modules/react-native` |
+| `project.ios.sourceDir` | 当前的 `apps/ios/HostApp` |
 
-比如同一个页面，有时从首页 push 进来，有时从消息弹窗 present 出来，JS 调用的都可以是 `close`。在 RN 里去判断究竟应该 pop 还是 dismiss，就又得知道是谁把自己打开的了。H5 加载的域名、可以调用哪些方法，也得由宿主限制，特别是能拿到登录信息的接口。
+这三项对了，才能确定 CocoaPods 用的和我平时在终端里执行 RN 命令用的是同一个工程。接入 Expo 模块以后，还有一套自动链接脚本，我们也给它单独指定了 JS 工程的根目录。
 
-## 改一次页面
+## 多个页面共用一个 Bridge
 
-第一次在本机跑，可以从仓库根目录分别装两边的依赖。
+JS 入口用 [AppRegistry](https://reactnative.dev/docs/0.79/appregistry) 注册组件。几个页面可以打在同一个 bundle 里。
 
-```bash
-(cd apps/mobile-rn && pnpm install)
-(cd apps/ios/HostApp && pod install && open HostApp.xcworkspace)
-cd apps/mobile-rn
-pnpm start
+```js
+import { AppRegistry } from 'react-native'
+import FeaturePageA from './src/FeaturePageA'
+import FeaturePageB from './src/FeaturePageB'
+
+AppRegistry.registerComponent('FeaturePageA', () => FeaturePageA)
+AppRegistry.registerComponent('FeaturePageB', () => FeaturePageB)
 ```
 
-![改一个 RN 页面的开发流程](./ios-rn-brownfield-dev.png)
+前面路由表里的 `moduleName` 得跟这里注册的名字一致。`pageKey` 是宿主认识的页面名，`moduleName` 是 JS 注册的组件名。切换到 H5 时，前者还在，后者就用不着了。
 
-调试的时候有两个开关值得分开做。一个是业务接口连哪个环境，另一个是 JS 从哪儿加载。比如我想看测试环境里的数据，正在改的页面却得从自己电脑上的 Metro 加载。如果把这两个地址绑在一起，每调一次页面就得连业务服务也在本地跑起来。
+我们这版工程用的是 `RCTBridge` 和 `RCTRootView`。第一次创建页面时初始化 Bridge，以后打开其他 RN 页面，复用同一个 Bridge，分别创建自己的 RootView。把初始化和错误处理省略掉，Framework 暴露给宿主的接口大致是这样。
 
-只改 TSX，连着 Metro 就可以看效果。8081 被占了可以用 `pnpm start --port 8082`，宿主里的地址也要一起改。Xcode 找不到 Node 时，本机路径可以放进不提交的 `.xcode.env.local`。新增了带原生代码的库，才需要重新 `pod install`、完整编译一次。尤其是手势、地图这一类依赖，要跟项目里用的 Fabric 和 codegen 版本一起试。
+```swift
+static func makeRootView(
+    moduleName: String,
+    initialProperties: [String: Any]
+) -> UIView? {
+    guard let bridge = obtainBridge() else { return nil }
+    return RCTRootView(
+        bridge: bridge,
+        moduleName: moduleName,
+        initialProperties: initialProperties
+    )
+}
+```
 
-如果同时改了 JS 和宿主，最好让两部分出现在同一个 PR 里。只拉 JS 分支的同事还能不能用以前的 App 调试，看一下这次有没有动到 Native Module 就知道了。
+宿主的 `UIViewController` 把 `pageKey` 放进 `initialProperties`，拿到 RootView 以后加到自己的视图里，设置好约束。这样从原生页面打开 RN 页面，导航栈还是原来那一份。
 
-## 两个版本号
+反过来，假如 RN 页面上有个关闭按钮，它怎么知道自己是被 push 进来的，还是 present 出来的？原来的 H5 也碰到过这个问题。我们沿用了 JSBridge 的几项约定。
 
-前面的 `minAppVersion` 管的是这个版本的 App 能不能打开一个页面。现在把 JS 单独拿出来更新（OTA），又多了一个问题，这一份 JS 能不能在这个 App 里跑？
+| 页面调用 | 宿主负责 |
+| --- | --- |
+| `close()` | 根据页面的打开方式决定 pop 或 dismiss |
+| `navigateNative(pageKey)` | 查找原生入口，完成跳转 |
+| `getApiBaseUrl()` | 返回当前业务接口的地址 |
+| `trackEvent(name, params)` | 交给原有的埋点实现 |
 
-比如把按钮上的「完成」改成「保存」，原来的 App 就能显示。要是点完「保存」得调一个昨天刚加的 Native Module 方法，旧 App 里根本没有这个方法。即使整个 JS 文件一字不差地下到了手机上，点一下还是会出错。
+H5 通过 JSBridge 调用，RN 通过 Native Module 调用。Framework 定义一个 delegate 协议，主工程写一个适配器，持有当前控制器的弱引用。比如 RN 调用 `close`，Native Module 把操作切回主线程，再委托给宿主。Framework 不需要反过来引用主工程里的导航类。
 
-所以还需要一个 `runtimeVersion`，用来标记 JS 所依赖的原生环境。几个 App 版本可以共用一个 runtime。改动了 Bridge 接口，升级 RN、Hermes 或者带原生代码的依赖，影响到兼容性，就得换一个 runtime，重新发商店包。老版本继续拿跟它匹配的更新。
+复用 Bridge 有个容易忽略的地方。销毁一个 RootView 再创建一个，通常只会重新挂载页面组件，已经加载的 JS 还在内存里。这个区别在单独更新 JS 时尤其重要。
 
-![商店包和 OTA 的发布流程](./ios-rn-brownfield-pipelines.png)
+## 把 JS 和图片打进安装包
 
-商店包本身要带一份能独立运行的 JS 和图片。第一次安装的时候，即使没连上更新服务，也有页面可用。比如按前面的目录可以这样打包。
+随 App 发布的那份 JS 和图片单独打包。按前面的目录结构，可以在仓库根目录执行下面的命令。
 
 ```bash
 cd apps/mobile-rn
@@ -195,64 +204,83 @@ pnpm exec react-native bundle \
   --bundle-output "$dest/main.jsbundle" --assets-dest "$dest"
 ```
 
-生成完还得把这些资源加进 App 的构建产物。技术上能单独更新的 JS 和资源，发布时也得符合商店的审核要求。新增原生 SDK、改宿主接口都得发新版 App。
+`--bundle-output` 决定 JS 放在哪里，`--assets-dest` 决定图片等资源复制到哪里。打完包还得确认两者都进了 App 的构建产物，图片目录也保留了原来的层级。我们先在 `Bundle.main` 的 `Dynamic` 目录里找 `main.jsbundle`，再到根目录找一次。
 
-## 自己做更新服务
+开发时，Metro 可以直接把图片提供给页面。换成安装包里的 JS，就得从本地找图片。所以检查构建产物时，除了看 `main.jsbundle` 是否存在，我还会核对图片实际复制到了哪个目录。
 
-如果希望把更新文件和服务放在自己的环境里，可以让 `expo-updates` 连到自己实现了 Expo Updates Protocol 的服务。下面以 xprem 为例，服务端有一个 Updates API，用 Postgres 记发布记录，管理后台配置 channel 和 branch 的对应关系。JS 和图片这些大文件放在 OSS 或 S3，前面加 CDN。
+## 自建 OTA 更新服务
 
-![客户端分别向 Updates API 和 CDN 取数](./ios-rn-brownfield-fetch.png)
+我们想复用已有的对象存储和 CDN，也不想为这几个页面再订一套按月活计费的更新服务。服务端选了 xprem，客户端按 [Expo Updates 协议](https://docs.expo.dev/technical-specs/expo-updates-1/)获取更新清单。更新服务负责选版本，JS 和图片由 CDN 分发。
 
-客户端向 `updates.url` 请求 manifest，告诉它平台、runtimeVersion 和 channel。服务端挑出匹配的版本，返回带签名的清单。客户端用随 App 分发的公钥验证，再按清单里的 `launchAsset` 和资源地址下载。签名私钥留在发布端，发布凭证由 CI 管理。线上用不到开发机上的 Metro。
+![客户端从更新服务获取清单，再从 CDN 下载 JS 和图片](./ios-rn-brownfield-fetch.png)
 
-第一次搭的时候还要建好 Postgres、配置 Updates API 的 HTTPS 入口，在 Dashboard 里创建 App，配上公钥、应用标识、更新地址和 channel 对应的 branch。刚开始可以跟业务 API 部署在一起，静态文件直接从对象存储走 CDN。H5 也是静态站点的话，放在同一套存储里就好，不用为了这几个页面另起一个 Node 服务。自建这套更新服务也不要求同时用 EAS Build 或 EAS Update。
+这里要分清楚三个判断。
 
-这里有三个名字，实际排查时很容易弄混。
-
-| 配置 | 决定什么 |
+| 判断 | 依据 |
 | --- | --- |
-| `page_key` | 用户点这个入口，最后走 H5、RN 还是原生 |
-| `channel` 和 `branch` | 这批客户端去哪个发布分支找更新 |
-| `runtimeVersion` | 分支里的哪些更新可以交给这套原生代码运行 |
+| 这个版本的 App 能不能打开页面 | 路由里的 `minAppVersion` |
+| 这批客户端到哪个发布分支找更新 | 更新服务里 channel 和 branch 的对应关系 |
+| 这份 JS 能不能在当前原生环境里运行 | 平台和 `runtimeVersion` |
 
-所以把页面从 RN 切回 H5，和把 RN 更新回滚到上一份 bundle，影响的范围并不一样。前者可以只动一个入口，后者却可能把共用同一份 bundle 的其他页面也一起退回去了。
+比如我只把「完成」两个字改成「保存」，原来的原生代码就能显示。要是点保存时还得调用昨天新加的 Native Module 方法，旧 App 里根本没有这个方法。哪怕下载的 JS 和图片都完好，点一下还是会出错。
 
-配好项目和发布分支以后，发布和回滚的命令大致如下。
+这就是要单独维护 [runtimeVersion](https://docs.expo.dev/eas-update/runtime-versions/) 的原因。多个 App 版本可以共用一套原生运行环境。遇到不兼容的原生接口变更，就要更新运行时版本，随新的原生包发布。调一个页面的最低版本，管不到同一个 JS bundle 里的其他页面。
 
-```bash
-# CI 已经配置 EOO_TOKEN
-npx eoas@3.1.3 publish --branch ios-production --platform ios --nonInteractive
+### 下载和加载分开处理
+
+如果每次打开 RN 页面都先请求更新清单，再下载 JS 和图片，打开页面的速度就取决于当时的网络状况。我们尝试把下载提前到 App 启动时，在后台查询更新。用户打开页面时，优先使用本地已经准备好的版本。
+
+![远程包发布、后台预取和打开页面时的加载顺序](./ios-rn-brownfield-sequence.png)
+
+清单里的 `launchAsset` 指向 JS 入口文件，`assets` 列出图片等资源。客户端可以用 `updateId` 判断本地是否已经有这一版。版本相同，资源也齐全，就不用重复下载。
+
+下载完成以后，还有一个选择。假设页面 A 已经打开，用的是旧版 JS，这时新版下载好了，用户从 A 跳转到另一个 RN 页面 B。两个页面共用同一个 Bridge，要让 B 立刻用上新版，就得考虑仍然留在导航栈里的 A 怎么办。等用户从 B 返回时，A 可能还有一份没提交的表单。
+
+如果没有立即更新的要求，我更愿意让这一组页面共用同一版 JS。等到下一次创建 Bridge 时，再加载准备好的新包。这样只需要在创建 Bridge 时选一次版本。
+
+### 图片路径怎么处理
+
+我们试着单独更新 JS 和资源时，碰到过页面能打开，返回按钮的图标却不见了的情况。
+
+从本地文件加载 JS 时，RN 会根据 bundle 所在目录、图片的相对路径和倍率去找资源。比如打包结果里图片的相对路径是 `assets/src/assets/back.png`，下载器却按清单里的资源标识把它存成了 `assets/_bykey/abc123.png`。两个文件都下载成功了，路径还是对不上。
+
+一种办法是按 Metro 打包时的目录结构保存图片。另一种办法是按资源标识保存，再把 JS 里的图片引用映射到实际文件。用 Hermes 字节码时，靠扫描入口文件还原图片名并不可靠。要是选择第一种办法，我会在打包时就把路径映射表一起生成出来。
+
+无论选哪一种，都要让入口文件和它引用的资源属于同一版。
+
+## 更新到一半怎么办
+
+如果只检查 `main.jsbundle` 在不在，哪怕一张图片都没下载，程序也会把这份缓存当成可用的。于是我们在本地多存了一份 `meta.json`，记下 `updateId` 和资源文件列表。读取时按清单逐个检查文件。
+
+我把这段缓存读取逻辑单独拿出来，用临时目录做了个测试。文件内容用测试字节代替，只检查加载器会不会返回入口文件的路径。
+
+| 临时目录里的内容 | 能否读到缓存路径 |
+| --- | --- |
+| 有入口文件，旧版元数据没有资源清单 | 不能 |
+| 清单列了一张图，文件缺失 | 不能 |
+| 图片路径存在，内容却不是有效图片 | 能 |
+| 入口文件换成 B，保留 A 的元数据和图片 | 能，读到的更新编号仍是 A |
+
+最后一种情况最值得留意。假如 A 已经完整下载，开始更新 B，先覆盖了 `main.jsbundle`，图片还没下完就退出了。下次启动，旧清单列出来的文件一个不少，连入口文件也在。可是现在这个目录里，已经凑不出一份完整的 A 了。
+
+如果再改一次，我会让每个版本用自己的目录。B 的入口和资源全部下载完成，按可信清单核对完文件摘要，最后才切换一个很小的 `current` 文件。读取时先确定版本，后面的 JS 和图片都从这个目录里找。还在使用 A 的页面退出之前，保留 A 的文件。
+
+```text
+updates/
+├── current        # A
+├── A/
+│   ├── main.jsbundle
+│   └── back.png
+└── B/
+    └── main.jsbundle   # 图片还没下载完
 ```
 
-```bash
-npx eoas rollback --branch ios-production
-# 或重新 publish 上一份已知良好的产物到同 branch
+我把两种写法放进了[一份独立的 Swift 示例](https://github.com/zhouhua/blog/tree/main/public/examples/rn-brownfield)。在 macOS 上执行 `swift CacheProbe.swift`，可以看到下面的结果。
+
+```text
+shared: filesPresent=true, matchesA=false
+interrupted: activated=false, current=A
+complete: activated=true, current=B
 ```
 
-回滚也可以重新发布上一次确认能用的产物。不过用户的手机未必马上来查更新，所以本地还得保留上一份可用的缓存。
-
-## 到底打开了哪一份
-
-![从发布到客户端预取、打开页面的时序](./ios-rn-brownfield-sequence.png)
-
-如果每次点开页面都要先请求清单、下载 JS 和图片，原来从首页点一下就能进去的页面，改成 RN 以后反而要等半天。所以 App 冷启动时就在后台预取，打开页面直接读已经准备好的那一份。预取还没结束又确实需要等它，就等同一个下载任务。
-
-有个细节，联调的时候我倒希望它失败了就明确报错。比如更新服务一直没配对，每次都自动打开内置的 JS，测试的人点了十次，十次都能正常进页面。这个测试能说明 OTA 成功过一次吗？
-
-所以调试时最好能看见当前加载的是 Metro、内置包还是哪一次远程更新，远程下载失败就显示错误，允许重试。还可以单独看一下服务端给这个 runtime 返回了什么。
-
-```bash
-curl -sS -D - -o /tmp/manifest \
-  -H 'expo-protocol-version: 1' \
-  -H 'expo-platform: ios' \
-  -H 'expo-runtime-version: 1' \
-  -H 'expo-channel-name: ios-production' \
-  -H 'expo-app-id: <your-app-id>' \
-  'https://updates.example.com/manifest'
-```
-
-这条命令只用来检查服务端返回的内容。Dashboard 里的设备数没变，并不能说明请求没到，curl 也没替真正的设备做验签和资源加载。调试时如果卡在 `expo-updates` 的 AppController 启动阶段，可以把直接访问清单、下载资源和由客户端正常启动分别试一下，最后还是要用 Release 的实际加载方式走一遍。
-
-拿到了清单，也要看图片能不能打开。比如 CDN 的根路径和对象存储的 key 各写了一次 `ota/`，最后就会去取 `/ota/ota/` 下的文件。还有的情况是资源已经按 hash 下到了本地，RN 仍然按原来的相对路径找图片，这就得在 JS 里做资源映射，或者按 Metro 的目录关系存放。
-
-正式给用户用的时候，更新失败就继续用上一份可用的缓存或者内置包。再回到开头的例子，首页按钮还是那个按钮，老用户点开可能仍然是 H5。对他来说，换 RN 这件事完全可以等到下次升级 App 的时候再发生。
+分目录是这个实验里试的改进方案。它解决的是下载中断时如何保住上一版文件，至于清单是否可信、JS 能否正常启动，还要另外验证。要把远程更新用于正式发布，也得单独处理[清单验签](https://docs.expo.dev/eas-update/code-signing/)、启动失败后的恢复，并核对 [App Store 审核要求](https://developer.apple.com/app-store/review/guidelines/#software-requirements)。

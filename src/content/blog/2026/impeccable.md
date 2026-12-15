@@ -1,6 +1,6 @@
 ---
-title: impeccable：给 agent 的设计词汇
-description: 觉得一个页面看起来有点乱，先试着只改排版，看看还有哪些地方需要动。
+title: Impeccable：让 AI 有针对性地改界面
+description: Impeccable 提供一组界面设计命令，可以审查页面，也可以只改排版、文案、视觉层级或移动端布局。
 tags:
   - AI
   - skill
@@ -12,29 +12,38 @@ type: post
 date: 2026-09-19 23:20:00
 ---
 
-「这个页面看起来有点乱，帮我优化一下。」
+Impeccable 为 AI 编程助手提供了一组审查和改进界面的命令。可以让它评估整个页面，也可以指定一个组件，只调整排版、配色、交互文案或不同屏幕下的布局。
 
-假如改完以后，标题大了一点，正文的行距宽了一点，颜色、按钮、卡片也都换了，看起来确实舒服多了。那我原来觉得乱，到底是哪儿乱呢？
+## 选择修改范围
 
-我挺喜欢 [Impeccable](https://impeccable.style/) 里的一个命令，`/impeccable typeset`，可以把这次修改限定在排版上。比如这个博客的文章，标题和小标题能不能一眼区分出来，正文一行放多少个字，读完一行回到下一行的时候会不会串行，这些都可以先单独调一调。调完觉得可以了，其他地方就不用动了。
+还没确定问题出在哪里时，可以先用 `critique` 获取设计意见和修改优先级。要检查无障碍、性能、主题和响应式布局，用 `audit`。
 
-要是连哪儿不舒服都说不上来，也可以用 `/impeccable live`，在运行中的页面上点选具体的元素，边看边改。已经有了设计规范，想把一个新页面里跟其他页面不一致的细节改掉，用 `/impeccable polish`。
+如果已经知道要改什么，可以直接指定命令和修改对象。
 
-它把页面的用途分成说服、操作、阅读和体验。同样想让定价页更清楚，给还没买的人看，可能要把套餐差异写明白。给已经买过的人看，倒是先得让他找到续费的地方。
+```text
+/impeccable adapt 预约表单。手机上改成单列，保留现有字段顺序。
+```
 
-## 下次还要再调吗
+| 命令 | 用途 |
+| --- | --- |
+| `typeset` | 调整字体、字号、行宽和间距 |
+| `quieter` | 降低次要内容的视觉强调 |
+| `clarify` | 改写按钮文案、操作说明和错误提示 |
+| `harden` | 处理长文本、翻译后溢出等边界情况 |
+| `live` | 在运行中的页面上选中元素，预览不同方案，确认后写回代码 |
 
-Impeccable 会用到两份文件。一份叫 `PRODUCT.md`，写谁来用这个产品，用它干什么。比如同样是价格，买东西的人要比较几个方案，改价格的运营人员得知道这次修改会影响哪些商品。笼统地要求「突出价格」，对后面这个人就没什么帮助。
-
-另一份叫 `DESIGN.md`，用 `/impeccable document` 可以把项目里已经在用的字体、颜色和组件等整理进去。下次再做页面，换一个 agent 也可以接着用。它列了 61 项检查，其中一部分是通过代码里的 hook 做的，不需要每次都去调用模型。
+## 保存项目的设计规范
 
 ```bash
 npx impeccable install
 ```
 
-安装以后在用的工具里运行 `/impeccable init`。如果只想装共享的 skill，也可以用 `npx skills add pbakaus/impeccable`。
+安装后重新打开编程工具，在项目里运行 `/impeccable init`。用 Codex 时写成 `$impeccable init`。
+
+`init` 会把产品面向的用户、主要任务和约束写进 `PRODUCT.md`。`document` 则把项目里已有的字体、颜色、组件样式整理到 `DESIGN.md`。以后再改页面，编程助手可以沿用这些约定。
 
 ## 仓库与文档
 
-- 说明：[Impeccable](https://impeccable.style/)
-- 仓库：[pbakaus/impeccable](https://github.com/pbakaus/impeccable)
+- [Impeccable 官网](https://impeccable.style/) · [命令说明](https://impeccable.style/docs)
+- [Neo Mirai 网站从初稿到上线的改版过程](https://impeccable.style/cases/neo-mirai/)
+- [GitHub 仓库](https://github.com/pbakaus/impeccable)

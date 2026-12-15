@@ -1,6 +1,6 @@
 ---
-title: Web 防护：CORS、CSRF、XSS 和响应头
-description: 浏览器报了跨域错误，后台却显示修改成功。一次改昵称的请求，能把 CORS、CSRF 和 XSS 区分开。
+title: 从一次改昵称的请求看 CORS、CSRF 和 XSS
+description: 浏览器报跨域错误，昵称却已经改了。用四次本地请求观察浏览器和服务端各自看到了什么，再看会话校验、页面渲染和响应头分别管哪一步。
 tags:
   - 安全
   - Web
@@ -14,54 +14,46 @@ date: 2026-05-08 10:53:21
 
 改个昵称，点保存，浏览器报了跨域错误。刷新一下页面，昵称居然已经改过来了。
 
-那刚才的请求到底是成功了还是失败了？
+碰到这种情况，我会先看一下浏览器的 Network 面板，里面有没有一条真正修改昵称的 POST。要是不看这一眼，页面上那个「保存失败，请重试」很可能会让人把已经做成的事再做一遍。
 
-对后台来说，收到请求，把新昵称写进数据库，返回 200，事情已经做完了。对页面里的 JavaScript 来说，浏览器不允许它读取这个响应，`fetch` 确实失败了。这两件事情可以同时发生。
+## 三次报错，哪几次写入了数据？
 
-## 请求发出去了吗
+我用 Node.js 在本机起了两个 HTTP 服务。一个返回网页，一个接收表单，地址都是 `127.0.0.1`，端口不同，所以浏览器把它们当作两个源。为了只看跨源请求的行为，测试不带 Cookie。服务端每收到一次 POST，就给这组实验的写入次数加一。
 
-假设页面在 `https://www.example.com`，接口在 `https://api.example.com`。这两个地址只有前面的几个字母不同，已经是两个源了。浏览器判断是否同源，要看协议、主机名和端口。
+下面是我用 Chrome 实际跑出来的结果。
 
-如果用普通表单能提交的那种 POST，没有额外的请求头，浏览器可以直接把请求发出去。等响应回来了，再看服务器有没有允许这个源的脚本读取。这就是开头那种情况。
+| 请求和响应条件 | 接口收到的请求 | 模拟写入次数 | 页面里的 fetch |
+| --- | --- | ---: | --- |
+| 普通表单，响应没允许跨源读取 | POST | 1 | TypeError |
+| JSON，预检没获许可 | OPTIONS | 0 | TypeError |
+| JSON，预检通过，POST 响应没允许跨源读取 | OPTIONS、POST | 1 | TypeError |
+| JSON，预检和 POST 响应都允许 | OPTIONS、POST | 1 | 200 |
 
-换成 `application/json`，或者多带一个 `X-CSRF-Token`，情况又不一样了。浏览器通常会先发一个 OPTIONS 请求，问服务器允不允许这个源用这种方法、带这些请求头。预检没通过，后面真正修改昵称的请求就不会发出去。
+[完整示例](https://github.com/zhouhua/blog/blob/main/public/examples/web-lab/cors.mjs)只用 Node.js 内置模块，运行 `node cors.mjs`，打开终端里打印出来的本地地址就可以试。表格第二列来自接口服务的请求记录。前三次页面都没拿到保存结果，其中第二次连 POST 都没发。
 
-所以看到同样的 CORS 报错，我会先打开 Network 看一下，失败的是 OPTIONS，还是已经有一条 POST 了。
+第一行和第三行的接口都返回了 200，页面里的 JavaScript 却读不到这个 200。还好改两次昵称，结果大概也一样。要是点的是「新增一条记录」，第二次点保存之前，我就得先确认上一次的结果了。
 
-前端用 Axios 跨源请求并且需要带 Cookie，可以设置 `withCredentials: true`。Cookie 本身的域名、SameSite 等条件还得满足。接口如果允许上面这个网站读取带凭证的响应，可以返回下面的头。
+## 同源和同站有什么区别？
 
-```http
-Access-Control-Allow-Origin: https://www.example.com
-Access-Control-Allow-Credentials: true
-Vary: Origin
-```
+浏览器判断两个地址是否[同源](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy)，看协议、主机名和端口。判断是否[同站](https://web.dev/articles/same-site-same-origin)，在下面这些例子里只看协议和可注册域名。
 
-如果管理后台也要调这个接口，就把两个源放在允许名单里，核对请求的 `Origin` 以后返回对应的那一个。这里有个容易弄反的地方，带凭证的请求如果返回 `Access-Control-Allow-Origin: *`，浏览器反而不会把响应交给页面。真正把权限放得太宽的做法是，随便哪个源来，都把它原样填回去，还允许带凭证。[MDN 上有更完整的例子](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)。
+假设页面地址是 `https://www.example.com/settings`，拿几种地址对照一下。
 
-前端和网关的代码放在一起看比较方便。这里的 `NewCORSMiddleware` 是项目里的封装，例子里只给两个页面开权限。本地联调时再按需加上带端口的 localhost 地址。
+| 请求目标 | 同源 | 同站 |
+| --- | --- | --- |
+| `https://www.example.com/api` | 是 | 是 |
+| `https://www.example.com:8443/api` | 否 | 是 |
+| `https://api.example.com/profile` | 否 | 是 |
+| `http://www.example.com/api` | 否 | 否 |
+| `https://example.net/api` | 否 | 否 |
 
-```go
-corsMiddleware := NewCORSMiddleware(CORSConfig{
-  AllowedOrigins: []string{
-    "https://www.example.com",
-    "https://admin.example.com",
-  },
-  AllowAll: false,
-})
-h.Use(corsMiddleware.Middleware())
-```
+同源策略限制一个源的脚本读取另一个源的数据。这里为什么要特别强调「读」？表单本来就可以提交给另一个网站，链接也能指向别的网站。浏览器允许页面发起这些操作，跟要不要把对方返回的内容交给当前页面里的脚本，是两个决定。
 
-```ts
-const client = axios.create({
-  baseURL: 'https://api.example.com',
-  timeout: 10_000,
-  withCredentials: true,
-});
-```
+## CORS 允许谁读取响应
 
-注意，这里的名单里没有 `api.example.com`。要填的是发起请求的页面所在的源。开发机上 `http://localhost:3000` 能访问，换成 `http://localhost:3005` 又不行了，往往就是第二个端口没有配进去。
+[CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) 允许服务器告诉浏览器，哪些来源的脚本可以读取这个响应。一部分请求在发出去之前，浏览器还会先问一下服务器，这个源能不能用这种方法、带这些请求头。
 
-比如页面准备发一个带 CSRF 请求头的 POST，预检时浏览器关心的是这几个值。
+比如页面在 `https://www.example.com`，接口在 `https://api.example.com`。前面第一行用 `URLSearchParams` 提交普通表单，没有额外的自定义请求头，浏览器可以直接发出 POST。换成 `Content-Type: application/json`，或者加一个 `X-CSRF-Token` 请求头，通常就需要先发一次 OPTIONS 预检。
 
 ```http
 OPTIONS /api/profile HTTP/1.1
@@ -71,29 +63,91 @@ Access-Control-Request-Method: POST
 Access-Control-Request-Headers: content-type,x-csrf-token
 ```
 
-服务端同意这个组合，响应里就得有相应的说明。
+这份请求里没有新昵称。浏览器只告诉服务端，哪个源想发 POST，还要带上哪些请求头。如果服务器不允许，真正的修改请求就不发了，这就是实验的第二行。
+
+如果允许这个页面带凭证提交，服务端可以这样答复预检。
 
 ```http
 HTTP/1.1 204 No Content
 Access-Control-Allow-Origin: https://www.example.com
 Access-Control-Allow-Credentials: true
-Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE
+Access-Control-Allow-Methods: POST
 Access-Control-Allow-Headers: Content-Type, X-CSRF-Token
 Access-Control-Max-Age: 600
 Vary: Origin
 ```
 
-这里的 600 是允许浏览器把这次预检的结果缓存一段时间。因此调试时，第一次能看到 OPTIONS，连续点几次保存又没有了，未必是前端换了种发请求的方式。真正的 POST 返回时仍然要带对应的跨源响应头。
+如果预检通过，浏览器就可以发 POST。预检结果还能暂时缓存，所以连续点几次保存，有可能只看到一次 OPTIONS。可是每一次 POST 返回时，浏览器仍然要判断能不能把这次的响应交给页面脚本，这也就是第三行为什么还能报错。
 
-## 读不到也有用
+假如允许上面的页面带 Cookie 读取结果，实际响应里要有下面几行。
 
-假如我只想让你的昵称发生变化，根本不关心接口返回了什么呢？开头那个例子已经说明，有些请求可以先发出去。只要浏览器按 Cookie 的规则带上了登录凭证，服务端又只凭这个判断是不是你本人操作的，修改就有可能成功。
+```http
+Access-Control-Allow-Origin: https://www.example.com
+Access-Control-Allow-Credentials: true
+Vary: Origin
+```
 
-这就涉及 CSRF 了。比如同一个网站的前端和接口，可以约定修改数据时，除了浏览器自动带上的会话 Cookie，还要有一个跟当前会话绑定的随机值，由页面主动放进请求头里。
+这里填的是发起请求的页面所在的源。带凭证时不能用 `*`。如果有几个前端都可以访问，服务端核对过允许名单，再返回对应的那个源。响应会随 `Origin` 变化，所以缓存也要区分这个请求头。
 
-有服务端会话的话，可以由服务端保存并校验这个值。我们用过的另一种做法叫 Double Submit Cookie，另外发一个页面能读的 CSRF Cookie，前端把它的值再带回来。下面是同源部署时的例子，`client` 只用来访问自己的接口。
+这里还要留意 401 和 403。假如只有成功的响应带了跨源响应头，用户登录一过期，前端想提示他重新登录，拿到的却还是一个跨域错误。
+
+<details>
+<summary>跨源请求带 Cookie 时，前后端分别配什么？</summary>
+
+前端用 Axios 时，`withCredentials` 要配在发给这个 API 的客户端上。
 
 ```ts
+import axios from 'axios';
+
+const client = axios.create({
+  baseURL: 'https://api.example.com',
+  timeout: 10_000,
+  withCredentials: true,
+});
+```
+
+服务端可以把允许访问的源集中列出来。这里和下文的 Go 代码用自定义中间件示意，配置类型和构造函数都由项目提供。
+
+```go
+corsMiddleware := NewCORSMiddleware(CORSConfig{
+  AllowedOrigins: []string{
+    "https://www.example.com",
+    "https://admin.example.com",
+  },
+  AllowAll: false,
+})
+```
+
+这个列表只决定允许哪些源读取响应。中间件还得按上面的预检响应放行 POST 和两个请求头，并在预检和实际响应里都返回 `Access-Control-Allow-Credentials: true`。
+
+</details>
+
+## 请求确实是用户想发的吗？
+
+回到第一行。假如有人只希望我的昵称发生变化，他根本不需要读到响应。只要浏览器按 Cookie 的规则带上了登录凭证，服务端又只凭这份凭证决定要不要执行修改，这个请求就可能生效。
+
+这就是做 CSRF 防护时要解决的问题。对于自己维护会话的站点，我倾向于让服务端生成一个跟当前会话绑定的随机值。页面从服务端拿到这个值，提交修改时通过请求头带回来。服务端在写数据之前校验，缺少或者对不上就拒绝。
+
+这个随机值解决的正是 Cookie 自动发送带来的问题。别的网站即使能让浏览器带上会话 Cookie，也不应该有办法读到当前会话的随机值。前提是提供这个值的接口只允许可信页面读取，服务端也确实会拒绝缺少它的写请求。
+
+这里有三个容易混淆的地方。
+
+第一，`credentials: 'include'` 表示这次跨源请求希望携带凭证，具体 Cookie 还要满足域名、路径、SameSite 等条件。上面两个地址同站、不同源，CORS 和 Cookie 判断的范围不一样。
+
+第二，第一个 CSRF token 从哪儿来？可以在首次输出页面时给，也可以让前端先向 API 请求一次。假如 Cookie 只属于 `api.example.com`，`www.example.com` 上的脚本读不到它。可以把 CSRF token 通过允许该前端读取的接口响应交给它，登录 Cookie 仍然设为 `HttpOnly`。
+
+第三，有些系统用另一份可读 Cookie 保存 CSRF token，由前端再放到请求头里。这种双提交方式还得看服务端怎么校验。[OWASP 的建议](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#signed-double-submit-cookie-recommended)是给 token 签名并绑定到当前会话。仅比较请求头和 Cookie 里的两个值是否相等，少了对来源的验证。
+
+<details>
+<summary>同源接口怎样用 Axios 提交 CSRF token？</summary>
+
+换成页面和 API 同源的情形。登录 Cookie 仍然设成 `HttpOnly`，另外一份 `csrf_token` 允许页面读取。这个客户端只用来请求本站接口。
+
+```ts
+import axios from 'axios';
+
+const client = axios.create({ baseURL: '/api' });
+
 function getCsrfToken(): string | null {
   const match = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : null;
@@ -102,39 +156,22 @@ function getCsrfToken(): string | null {
 client.interceptors.request.use((config) => {
   const method = (config.method ?? 'get').toLowerCase();
   if (['get', 'head', 'options'].includes(method)) return config;
+  const target = new URL(client.getUri(config), location.href);
+  if (target.origin !== location.origin) throw new Error('接口必须同源');
   const token = getCsrfToken();
-  if (token) config.headers.set('X-CSRF-Token', token);
+  if (!token) throw new Error('缺少 CSRF token');
+  config.headers.set('X-CSRF-Token', token);
   return config;
 });
 ```
 
-这里能被 `document.cookie` 读出来的是 CSRF token，登录用的 Cookie 还是可以设成 `HttpOnly`。服务端得检查两个值都存在、内容一致。如果用无状态的双提交方案，[OWASP 建议](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)给 token 签名并绑定到当前会话，以免只比较两个相同的值。
+拦截器负责把值带过去。验证签名、检查它属于哪次登录、拒绝无效请求，这三件事都在服务端做。
 
-再回到前面的两个子域名。如果 API 设置的 Cookie 只属于 `api.example.com`，`www.example.com` 上的脚本自然也读不到它。这时候可以在接口响应里把 CSRF token 交给允许访问的前端，没必要为了读它就把登录 Cookie 的作用范围扩大到所有子域。
+</details>
 
-另外，GET 不用来修改数据。`SameSite`、`Origin` 和 `Sec-Fetch-Site` 也能帮忙判断哪些请求应该拒绝。这里说的同站跟前面的同源还不一样，刚才那两个 HTTPS 地址就是同站、不同源。
+登录、退出和切换账号都可能让之前打开的页面拿着旧 token。假如我在一个标签页里写好了资料，在另一个标签页里切换了账号，这时原页面保存失败，我可不希望它刷新一下 token，就把资料提交到新账号上。
 
-## 第一个 token 从哪儿来
-
-上面的请求拦截器会在提交时读 Cookie。如果用户是从收藏夹直接进了编辑页，还没调用过任何接口就点了保存，哪里去读这个 Cookie 呢？可以在第一次打开页面的时候就发，也可以约定一个专门的接口，请求以后才允许提交。下面是后一种方案里的一部分配置，签名和会话绑定在中间件内部完成。
-
-```go
-csrfMiddleware := NewCSRFMiddleware(CSRFConfig{
-  ExcludePaths: []string{
-    "/api/csrf-token", // 只负责获取 token 的 GET
-    "/health",         // 只读探活
-  },
-  SecureCookie: true,
-  SameSite:     "Lax",
-})
-h.Use(csrfMiddleware.Middleware())
-```
-
-登录之前还没有正式的用户会话，有些项目会把登录接口也加进这个数组里。可登录本身也会改变浏览器里的状态，不能因为没有登录，就推论一定不用防 CSRF。可以先建立一个临时会话，登录成功后更换会话标识，重新发跟新会话对应的 token。
-
-还有一种情况，编辑页面开了一个下午，用户在另一个标签页里退出又登录了。下午写好的内容一提交，校验失败。这时候得区分登录失效、当前用户已经变了、仅仅是页面里那一份 token 过期。前面两种情况，未经确认就把刚才的表单用新账号再提交一次，显然不太合适。
-
-## 昵称里有个小于号
+## 昵称应该怎样显示
 
 有个人把自己的昵称改成了 `<strong>张三</strong>`，显示出来应该是什么样的？我认为就该原样显示这串字符。如果看到的是加粗的「张三」，说明页面已经把用户填写的内容当 HTML 解释了。
 
@@ -143,26 +180,22 @@ h.Use(csrfMiddleware.Middleware())
 昵称当普通文本显示就可以了。文章简介如果真的要支持一部分富文本，就得先约定允许哪些标签和属性。用 React 写，两种情况放在一起看，区别很明显。
 
 ```tsx
-// React 默认转义——这是日常该走的路
+import DOMPurify from 'dompurify'
+
 function Title({ title }: { title: string }) {
-  return <h1>{title}</h1>;
+  return <h1>{title}</h1>
 }
 
-// 富文本：消毒后再进 dangerouslySetInnerHTML
-import DOMPurify from 'dompurify';
-
-function SafeDescription({ html }: { html: string }) {
+function Description({ html }: { html: string }) {
   const clean = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u'],
-    ALLOWED_ATTR: ['class'],
-  });
-  return <div dangerouslySetInnerHTML={{ __html: clean }} />;
+    ALLOWED_ATTR: [],
+  })
+  return <div dangerouslySetInnerHTML={{ __html: clean }} />
 }
 ```
 
-一旦不该执行的脚本已经在自己的页面里跑起来，前面那个 CSRF token，正常的 JS 读得到，它也读得到。`HttpOnly` 可以让脚本读不到登录 Cookie 的内容，浏览器发请求的时候却仍然会带上它。
-
-这里有个很容易忽略的区别。业务上规定昵称最多二十个字，服务端当然得校验长度。可是一个小于号在文章里很可能就是正文的一部分，特别是我这个博客里还有这么多 HTML 和 JSX 的例子，在保存时把它们全删了，这篇文章就没法看了。
+昵称里出现了加粗的字，只能说明普通文本被当成了 HTML。能不能执行脚本，还要看输入经过了什么处理，最后插到了页面的哪个位置。[防止 XSS](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html) 时，同一份输入可能需要检查好几个地方。
 
 | 用户提交的内容 | 最后放在哪里 | 需要留意什么 |
 | --- | --- | --- |
@@ -174,29 +207,44 @@ function SafeDescription({ html }: { html: string }) {
 
 还有个实际问题，同一份昵称，资料页可能是 React 渲染，管理后台的导出预览却是老代码拼出来的 HTML。只检查前面一个页面，即便这个页面从来没用过 `dangerouslySetInnerHTML`，也说明不了后面的页面会怎么处理。
 
-## 哪些脚本可以执行
+一旦不可信的脚本在自己的页面里执行，正常 JavaScript 能读到的 CSRF token，它往往也能读到。`HttpOnly` 可以限制脚本直接读取登录 Cookie 的值，浏览器发请求时却仍然会带上它。关于这两种风险的区别，在[登录凭证放哪里更安全](/2026/auth-token-storage)里单独展开了。
 
-比如一个页面只用自己站点的脚本，接口都在 `api.example.com`，也不需要被别的页面嵌进去，可以从下面这份 [CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) 开始试。
+## CSP 能限制什么
+
+前面的 CORS 响应头由接口返回，说明哪些页面可以读取这个响应。[内容安全策略（CSP）](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) 则由返回网页的服务器告诉浏览器，这张页面可以从哪些地方加载脚本、向哪些地址发起连接。
+
+假如资料页只需要自己的脚本，数据来自另一个源，可以先看其中两条指令。
+
+```http
+Content-Security-Policy: script-src 'self'; connect-src 'self' https://api.example.com
+```
+
+第一条限制脚本来源，第二条限制 `fetch` 等连接的目标。现在资料页想读取 API 的响应，需要两边都同意。页面的 CSP 得允许连接这个 API，API 的 CORS 响应头也得允许页面读取结果。
+
+还有个容易弄反的地方。编辑页想用 iframe 嵌一个预览页，编辑页的 `frame-src` 管「我能嵌谁」，预览页的 `frame-ancestors` 管「谁能嵌我」。两条规则分别放在两个页面上。
+
+这些限制能减少出错以后的影响，没法替代对输入的正确处理。哪怕脚本被拦住了，把用户填的昵称显示成了一段加粗文字，页面依然做错了。
+
+<details>
+<summary>先观察 CSP 会拦下哪些资源</summary>
+
+把策略放进 `Content-Security-Policy-Report-Only`，可以在浏览器控制台看哪些资源违反了这份策略。它本身不会拦截，原本已经生效的策略仍然生效。
 
 ```http
 Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; connect-src 'self' https://api.example.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 ```
 
-`Report-Only` 阶段先看浏览器控制台，哪些正常的功能也会被拦住。比如统计脚本从哪里加载，图片用的是哪个 CDN，开发环境有没有 WebSocket。内联脚本可以用每次响应随机生成的 nonce 或者固定内容的哈希。核对完再换成 `Content-Security-Policy`，才会真正执行限制。
-
-`frame-ancestors 'none'` 限制了别人把整个页面嵌进 iframe。类似的老写法是 `X-Frame-Options: DENY`。自己的后台也需要嵌这个页面的话，可以分别改成 `'self'` 和 `SAMEORIGIN`。
-
-把前面的示例放进网关里，大概会有这样一份配置。这里允许访问 HTTPS 接口和 WebSocket，`{random}` 表示每次响应重新生成的随机值，不能把这个占位符原样发出去。需要内联执行的 script 标签也得用上这一次对应的 nonce。
+如果页面还要运行一段内联脚本，可以给这段脚本加 nonce。下面的 `nonce` 要在每次返回 HTML 时用安全随机数生成，模板里对应的 `<script nonce="…">` 用同一个值。
 
 ```go
-SecurityHeadersConfig{
+headers := SecurityHeadersConfig{
   CSPDirectives: map[string][]string{
     "default-src":     {"'self'"},
-    "script-src":      {"'self'", "'nonce-{random}'"},
+    "script-src":      {"'self'", "'nonce-" + nonce + "'"},
     "style-src":       {"'self'"},
     "img-src":         {"'self'", "data:", "https:"},
     "connect-src":     {"'self'", "https://api.example.com", "wss://api.example.com"},
-    "frame-ancestors": {"'none'"},
+    "frame-ancestors": {"'self'"},
     "base-uri":        {"'self'"},
     "form-action":     {"'self'"},
   },
@@ -204,50 +252,40 @@ SecurityHeadersConfig{
 }
 ```
 
-| 指令 | 页面上可以找一个什么例子来试 |
-| --- | --- |
-| `default-src` | 没有另外指定来源的那几类资源 |
-| `script-src` | 自己打包的 JS、统计脚本、内联初始化代码 |
-| `style-src` | 样式文件和运行时插进去的样式 |
-| `img-src` | 头像、图片 CDN 和内嵌的小图片 |
-| `connect-src` | 接口请求、埋点、WebSocket |
-| `frame-ancestors` | 上级页面是否可以把本站嵌进去 |
-| `base-uri` | 页面里的 base 能不能把相对路径指向别处 |
-| `form-action` | 表单能往哪里提交 |
+下面几项也可以直接交给 Nginx。这里假定网页不需要定位、麦克风和摄像头，也不允许其他源嵌入。
 
-比如自己有一个文章预览页，要把它放到编辑器的 iframe 里，应该去看预览页的 `frame-ancestors`，也要看编辑器页面自己允不允许加载这个 frame。一个是「我能被谁嵌」，另一个是「我能嵌谁」。只改其中一个，另一边仍然可能拒绝。
-
-## 顺便配的几个头
-
-```http
-X-Content-Type-Options: nosniff
+```nginx
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
 ```
 
 比如 JS 文件被错误地当作纯文本返回，设置 `nosniff` 以后，浏览器会拒绝把它当脚本执行。所以文件服务也要把 `Content-Type` 配对，上传的文件还得单独校验。
 
-```http
-Referrer-Policy: strict-origin-when-cross-origin
+`Referrer-Policy` 管的是浏览器访问下一个地址时会带上多少来源信息。按上面的设置，从重置密码的页面点一个外链，跨源跳转到另一个 HTTPS 网站时，`Referer` 里只有源，没有后面的路径和参数。不过同源请求仍然可能带上完整地址，敏感信息还是尽量别放进 URL。
+
+</details>
+
+## 这次请求该怎么检查
+
+实际接入时，CORS、登录校验和 CSRF 校验经常分散在网关和业务服务里。预检要能先得到答复，不能指望 OPTIONS 已经带了登录 Cookie 和 CSRF token。到了真正修改数据的 POST，这些检查又都不能省。
+
+<details>
+<summary>Go 服务里怎样安排中间件的顺序？</summary>
+
+假设框架按注册顺序处理请求，CSRF 校验依赖当前会话。这里排除的两个路径只提供 GET 接口，不要在同一路径上再注册写操作。
+
+```go
+csrfMiddleware := NewCSRFMiddleware(CSRFConfig{
+  ExcludePaths: []string{
+    "/api/csrf-token", // 只负责获取 token 的 GET
+    "/health",         // 只读探活
+  },
+  SecureCookie: true,
+  SameSite:     "Lax",
+})
 ```
-
-比如从重置密码的页面点一个外链，用这个策略，跨源跳转到另一个 HTTPS 网站时，`Referer` 里只有源，没有后面的路径和参数。不过同源请求仍然可能带上完整地址，敏感信息还是尽量别放进 URL。
-
-```http
-Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
-```
-
-一个改昵称的页面用不着摄像头、麦克风和定位，关掉没什么问题。换成拍照上传头像，摄像头就可能要重新考虑了。至于要求浏览器以后只用 HTTPS 访问本站的 HSTS，放在[介绍 HTTPS 的文章](/2026/https-concepts)里一起讲。
-
-比如先在 HTTPS 响应里给浏览器一个短期的要求。
-
-```http
-Strict-Transport-Security: max-age=604800
-```
-
-如果还要加 `includeSubDomains`，得看这行头是哪个域名发的。在 `www.example.com` 上设置，只能影响它自己和它下面的子域名，管不到旁边的 `api.example.com`。在 `example.com` 上设置，则连那些可能已经很久没人维护的老站点也一起管了。
-
-## 顺序也有关系
-
-比如一个需要登录才能改资料的页面，中间件大致可以这么放。具体顺序还要看框架怎样处理提前返回的响应，以及 CSRF 中间件在哪里取得会话。
 
 ```go
 h.Use(securityHeadersMiddleware.Middleware())
@@ -258,30 +296,11 @@ h.Use(csrfMiddleware.Middleware())
 router.Register(h)
 ```
 
-这里让设置响应头的代码在外层运行，业务出错时也有机会把头带上。CORS 处理完合法预检可以直接返回。如果限流放在它后面，预检本身就没有算在这次限流里，需要在网关外层另行考虑。假如限流放在最前面，也得想想 429 是由谁返回，前端到底能不能读到。
+CORS 中间件先处理预检，真正的 POST 才会继续走到会话和 CSRF 校验。这样即使登录已经失效，允许访问的页面也有机会读到 401。
 
-最后回到开头那个请求。在网关上，OPTIONS 预检得能先得到答复，不能要求它先带上登录凭证和 CSRF token。真正的修改请求，登录、权限和 CSRF 该检查的都得检查。还有个细节，有时正常响应都带了正确的 CORS 头，偏偏 401 和 403 没带，前端想告诉用户「请重新登录」，拿到的却又是一个跨域错误。
+</details>
 
-## 怎么检查
-
-下面几次请求，拿自己的测试环境替换示例域名就可以了。第一组看允许访问的页面和其他页面拿到的响应头有什么区别，第二组看预检。最后一个请求直接访问网页，CSP 要配在这个页面的响应上，单给返回 JSON 的 API 加上它，管不到另外一个域名里的网页。
-
-```bash
-api=https://api.example.com
-for origin in https://admin.example.com https://other.example; do
-  curl -sS -D - -o /dev/null -H "Origin: $origin" "$api/health"
-done
-
-curl -sS -D - -o /dev/null -X OPTIONS \
-  -H 'Origin: https://www.example.com' \
-  -H 'Access-Control-Request-Method: POST' \
-  -H 'Access-Control-Request-Headers: content-type,x-csrf-token' \
-  "$api/api/profile"
-
-curl -sS -D - -o /dev/null https://www.example.com/
-```
-
-`curl` 可以帮我们看服务器说了什么，可它不会像浏览器一样执行同源策略。至于 CSRF，我会在测试环境里用一个已经登录的测试账号，保留一条能成功的修改请求做对照，每次只改变一个条件。
+我会把一条已经登录、确实能修改成功的请求留作对照，在测试环境里每次只改一个条件。
 
 | 改动 | 要看的结果 |
 | --- | --- |
@@ -293,4 +312,28 @@ curl -sS -D - -o /dev/null https://www.example.com/
 
 第一项测试如果连登录 Cookie 也一起去掉了，得到一个 401，只能说明没有登录不让改，CSRF 校验有没有生效仍然不知道。
 
-其他响应头可以对照 [OWASP Secure Headers](https://owasp.org/www-project-secure-headers/) 查看。
+<details>
+<summary>用 curl 对照两个来源，再单独发一次预检</summary>
+
+把域名换成自己的测试环境。前两次查同一个接口，只有允许名单里的来源应该拿到对应的 `Access-Control-Allow-Origin`。接着模拟预检，最后查网页上的 CSP。
+
+```bash
+api=https://api.example.com
+for origin in https://admin.example.com https://other.example; do
+  curl -sS -D - -o /dev/null -H "Origin: $origin" "$api/api/profile"
+done
+
+curl -sS -D - -o /dev/null -X OPTIONS \
+  -H 'Origin: https://www.example.com' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type,x-csrf-token' \
+  "$api/api/profile"
+
+curl -sS -D - -o /dev/null https://www.example.com/
+```
+
+</details>
+
+再把这几条请求放回浏览器里试一次。`curl` 能看清服务端返回了哪些响应头，至于 JavaScript 最后能不能读到这个响应，还得让浏览器做一次判断。
+
+开头那个保存按钮，我最后会检查两件事。服务端有没有把昵称改掉，页面有没有把这次操作的结果正确告诉用户。如果只根据前端报错判断保存失败，第一张表里就有两行会判断错。

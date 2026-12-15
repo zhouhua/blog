@@ -1,0 +1,30 @@
+openapi: 3.0.3
+info:
+  title: User Profile API
+  version: 1.0.0
+paths:
+  /user/{id}:
+    put:
+      operationId: updateUser
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '204':
+          description: Updated
+components:
+  schemas:
+    UpdateUserRequest:
+      type: object
+      required: [nickname]
+      properties:
+        nickname: { type: string }
+        avatar: { type: string }

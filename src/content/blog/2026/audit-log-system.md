@@ -1,6 +1,6 @@
 ---
-title: 审计日志：异步、脱敏、按敏感度记账
-description: 后台操作明明成功了，审计表里怎么偶尔少一条记录？从一个被取消的 context 说起。
+title: 管理后台的审计日志设计
+description: 给管理员重新分配角色，怎样记录谁加了哪个角色、谁又撤销了它？我们从中间件改到业务代码采集快照，还遇到了异步写入成功却查不到记录的问题。
 tags:
   - 安全
   - 后端
@@ -12,354 +12,221 @@ type: post
 date: 2026-05-06 21:59:54
 ---
 
-我们给业务后台加了一套操作日志，碰到过一个挺奇怪的问题。后台的操作明明已经成功了，审计表里却偶尔找不到相应的记录。
+我们给管理后台做了一套审计日志，用来查询管理员的操作记录。后台原来就有权限管理，能查到哪些人可以给管理员分配角色。至于昨天谁给 42 号管理员加了一个角色，加之前他有哪些角色，光看权限表就查不出来了。
 
-单独调写日志的接口没问题，业务接口也没报错。后来发现，恰恰是因为业务接口已经返回了，才有可能写不进去。
+这件事本来很适合在中间件里做。登录以后，当前操作人的 id 和用户名已经放在请求上下文里了。再把请求时间、地址、参数和响应结果记下来，管理后台的接口接上这个中间件，就都有操作记录了。
 
-先说一下为什么要单独做这个功能。一般后台里都有权限管理，哪个人可以删用户，哪个人可以导出数据，查一下角色配置就知道了。可是问「上周五下午到底是谁把这批数据导出去的」，现在有多少人拥有导出权限，跟当时是谁做的，关系就不大了。甚至那个人今天已经离职了，账号都查不到了。
+可我们有一段时间打开审计详情，能看到谁改了谁的资料，修改前和修改后两栏却都是空的。
 
-再比如用户说自己的账号被停用了，查业务表，能看到的只有当前状态。是管理员停的，还是某个自动规则停的？停用之前有没有先恢复过一次？这些问题要是得靠几个开发同事分别去翻各自的程序日志，等人都找齐了，日志说不定已经清理掉了。
+## 从请求参数能看出哪些变化？
 
-操作审计也经常是做安全检查和合规检查时要看的内容。具体到一个系统要记到什么程度、保留多长时间、谁能查，我们得先弄清楚适用的要求。下面讲的是我们当时做的业务后台，有些地方允许偶尔漏记。这一点尤其需要讲清楚，免得拿它去满足一条都不能少的要求。
+拿分配角色的接口来说。假设 7 号管理员给 42 号管理员重新分配了角色，提交的请求简化一下是这样的。
 
-## 请求已经结束了
+```http
+PUT /admins/42/roles HTTP/1.1
+Content-Type: application/json
 
-我们有好几个业务服务。假如想查一下某个管理员过去一周做过哪些操作，显然不希望先弄清楚他用过哪些系统，再去各个库里分别查一次。所以日志都放在一起，各个服务通过 HTTP 调用同一个审计服务。
+{"roleIds":[2,8]}
+```
+
+这里提交的是修改后完整的角色列表。光看这个请求，哪怕已经知道操作成功了，也没法回答这次是不是给他加了 8 号角色。
+
+| 操作前 | 操作后 | 实际变化 |
+| --- | --- | --- |
+| 2 | 2、8 | 新增 8 |
+| 2、5、8 | 2、8 | 移除 5 |
+| 2、5 | 2、8 | 移除 5，新增 8 |
+| 8、2 | 2、8 | 角色没变 |
+
+我们当时的实现是在事务里删掉这个账号原来的角色关联，再把新的关联写进去。等到接口返回，中间件再去查一遍数据库，不管前面是哪种情况，查到的都是 2 和 8。
+
+可以给中间件传个函数，让它在调用 handler 之前先去查一次。可是分配角色要查账号和角色的关联，修改角色权限又要查角色和权限的关联，两个接口要记的字段也不一样。既然每个接口都得自己提供这段代码，我们后来就把采集前后数据的工作放到了 handler 里。
+
+## 一次操作要留哪些数据
+
+我们把各处的操作记录汇总到审计服务，集中写入一张表。查一个管理员做过什么，按操作人查。查一个账号被谁改过，按操作对象查。刚才那次操作，两个 id 指向的都是管理员，含义却正好相反。
+
+| 字段 | 这次记录的值 | 用途 |
+| --- | --- | --- |
+| `admin_id`、`admin_username` | 7 和操作时的用户名 | 谁做的 |
+| `operation_type` | `UPDATE` | 做了什么 |
+| `target_type`、`target_id` | `AdminUser`、42 | 改了哪个对象 |
+| `target_name` | 42 号管理员当时的用户名 | 列表里显示被修改的对象 |
+| `data_before`、`data_after` | 两份 JSON 快照 | 改了哪些内容 |
+| `sensitivity_level` | `CRITICAL` | 按操作的敏感程度筛选 |
+| `created_at` | 审计记录的创建时间 | 按时间查询 |
+
+名字也要留一份。否则我把账号改了名，半年前的操作记录里显示的名字也跟着变。要是账号已经删了，连这次操作的对象是谁，都得另想办法查。反过来，真要查这个账号的历史，还是得用类型和 id。名字既可能改，也可能重名。
+
+分配角色时，修改前后各取一次账号 id、用户名、角色 id 和角色名称。角色名称用来显示，判断多了哪个角色、少了哪个角色，用 id 更方便。删除操作通常只有修改前的数据，创建操作则只有修改后的数据。
+
+我原来觉得操作越敏感，越应该把数据记全。碰到修改密码就知道这句话有问题了。密码改过这件事值得记，原来的密码和新密码却都不该出现在审计记录里。
+
+所以这里有两个独立的选择。操作类型和对象决定这条记录的敏感级别，具体要保存哪些字段，由采集快照的代码决定。给一条日志标上 `CRITICAL`，不会自动替它补齐前后的数据，也不会自动给字段脱敏。
+
+## 怎样比较两份快照
+
+我把角色分配的例子简化成了[一段 Go 代码](https://github.com/zhouhua/blog/blob/main/public/examples/audit-log/snapshot.go)。为了方便比较，只保留了角色 id。
+
+```go
+type Snapshot struct {
+    ID    int    `json:"id"`
+    Name  string `json:"name"`
+    Roles []int  `json:"roles"`
+}
+
+func snapshot(a Account) Snapshot {
+    ids := append([]int{}, a.Roles...)
+    slices.Sort(ids)
+    return Snapshot{ID: a.ID, Name: a.Name, Roles: slices.Compact(ids)}
+}
+```
+
+这里特意复制了一份 `a.Roles`。Go 的结构体按值传进来，里面的切片仍然可能跟原来的切片共用底层数组。要是直接把 `a.Roles` 赋给快照，后面修改原来的数组，连「修改前」的数据也一起改了。
+
+```go
+a := Account{ID: 42, Name: "alex", Roles: []int{5, 2}}
+before := snapshot(a)
+a.Roles[0] = 8
+after := snapshot(a)
+```
+
+对两份快照里的角色 id 分别排序、去重，得到的是 `[2, 5]` 和 `[2, 8]`。用后者减去前者得到新增的角色 8，反过来得到移除的角色 5。假如只把 5 和 2 换个顺序，审计详情里就不应该出现一条角色变更。
+
+[配套示例和测试](https://github.com/zhouhua/blog/tree/main/public/examples/audit-log)只用了 Go 标准库。在示例目录里运行 `go test -v snapshot.go snapshot_test.go audit_test.go`，可以看到快照、角色差异和后面两个异步写入实验的结果。
+
+先排序再比较的办法只适用于顺序没有含义的字段。换成菜单的显示顺序，用户费了半天劲从第十位拖到第一位，排序以后再比较，恰好把他做的事情抹掉了。
+
+我们在管理后台做对比时，会按对象类型指定要展示的字段、中文名称和格式化方法。没有专门配置的对象，就把两份 JSON 的字段名取并集，逐项比较。只遍历修改后的字段，会漏掉被删掉的那一项。
+
+### 脱敏以后看不出变化怎么办？
+
+有些字段连值都不必放进快照。上面的 `Account` 哪怕以后多了一个登录凭证，`Snapshot` 里没有这个字段，序列化的时候就不会把它带出去。比起把整个对象转成 JSON，再找出里面所有不能保存的字段，我更愿意把需要的字段一个个挑出来。
+
+还有些字段可以保留一部分。比如手机号只显示前三位和后四位，修改前后的两个号码恰好只有中间四位不同，页面上就会出现这样的结果。
 
 ```text
-业务服务 A / B / C
-        │  异步 HTTP（或以后 MQ）
-        ▼
-   统一审计服务（user-service 一类承载）
-        │
-        ▼
-   audit_logs 表
-        ▲
-        │  查询 API
-   管理后台 / 合规导出
+修改前    138****5678
+修改后    138****5678
 ```
 
-如果各个业务服务在自己的库里各建一张表，写入就很方便，甚至可以跟业务放在同一个事务里。只是查的时候有点麻烦。比如一次导出，先要查权限服务里这个人是什么时候被提成管理员的，再查业务系统里他导出了什么，最后还得按时间把两边的操作排到一起。
+如果详情页拿格式化以后的字符串比较，再勾上「只看有变化的字段」，这一行就消失了。
 
-| 想查什么 | 分散保存 | 集中保存 |
+所以如果需要知道手机号有没有改过，我会在脱敏之前比较，另外记一个 `phoneChanged`，详情页按这个标记显示「手机号已变更」。至于需不需要留下两份脱敏后的号码，要看查这条记录的人用不用得上。
+
+这里还有个实现上的区别。我们的后台展示组件会遮掉部分敏感字段，公共写入函数却会直接序列化调用方传来的对象。只看页面上有没有星号，没法判断数据库里存了什么。检查时还得看序列化以后、发给审计服务之前的那份数据。[OWASP 的日志指南](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude)里也列了一些应该排除或单独处理的字段。
+
+## 并发修改时，快照还可靠吗？
+
+把取快照的代码放在 handler 里，解决了一个问题，操作前后的数据都拿得到。不过我们当时是先查一次，调用修改角色的 service，等它提交事务，再查一次。这两次查询都在修改角色的事务之外。
+
+假如有两个人同时在改同一个账号，可能出现下面的情况。
+
+| 顺序 | 操作人 | 做了什么 |
 | --- | --- | --- |
-| 一笔订单最近改过什么 | 查订单库 | 按对象类型和编号查 |
-| 某个管理员上周做过什么 | 问每个服务，再汇总 | 按操作人和时间筛选 |
-| 一个离职账号后来是否还有操作 | 得保证所有系统都查到了 | 得保证所有系统的记录都送到了 |
-| 新增一类操作 | 各自决定字段和存多久 | 得先约定公共字段，归档也可以一起做 |
+| 1 | 甲 | 查到原来的角色是 2、5 |
+| 2 | 甲 | 把角色改成 2、8，提交 |
+| 3 | 乙 | 把角色改成 2、9，提交 |
+| 4 | 甲 | 重新查询，读到 2、9 |
 
-最后我们把查询放在了一处。上面第三行里那两个「都」其实很难保证，开头碰到的就是后一个问题。
+最后甲的操作记录里写着移除了 5、新增了 9。两次查到的数据都对，拼在一起却把乙的操作记在了甲的名下。
 
-这样做有个麻烦。比如删掉一个用户，本来数据库里删掉就可以返回了，现在还要等另一个服务把日志记下来。万一写日志超时，用户已经删掉了，难道要告诉操作的人删除失败了，请再试一次吗？
+如果这类变更需要精确追溯，我会把取快照的代码再往里放一层。在修改角色的事务中，先锁定同一个管理员账号，再查原有角色、修改关联、取出新角色。所有能改这组关联的入口都得按同一约定加锁。最后把审计事件跟这次变更一起提交。
 
-所以我们当时的做法是，业务操作成功以后，另起一个 goroutine 去记日志，接口就可以返回了。出问题的代码简化一下，大概是这样。
+还有一种情况更容易碰到，修改成功，第二次查询却失败了。这时我宁可在详情里显示「未能取得修改后的数据」，也不愿意传一个空数组。空数组有很明确的含义，这个人的角色全被移除了。
+
+## 异步写入的两个问题
+
+角色修改成功以后，我们不想让管理员再等一次写日志的网络请求。于是业务代码先取出操作人、对象、请求来源，序列化两份快照，再起一个 goroutine 把数据发给审计服务。
+
+### 请求结束了，日志还没写完
+
+实现的时候我们在 `context` 上踩过一个坑。把处理请求时用的 `ctx` 原样传给后台任务，代码看起来很自然。
 
 ```go
 go func() {
-  _ = auditService.CreateAuditLog(ctx, log)
+    if err := send(ctx, event); err != nil {
+        report(err)
+    }
 }()
 ```
 
-这里的 `ctx` 是从请求里一路传下来的。请求结束，中间件把这个 context 取消了，恰好这时候发往审计服务的请求还没完成，也就跟着取消了。难怪有时候有记录，有时候没有。
+如果请求结束时这个 `ctx` 被取消，使用它发起的 HTTP 调用也会收到取消信号。goroutine 仍然可以继续执行，只是执行到发送这一步，很可能拿到 `context canceled`。
 
-我们把操作人、对象和要记录的数据在请求结束前取出来，写日志的时候单独用一个 context。比如可以给这次写入单独设个超时时间。
+我做了个[小测试](https://github.com/zhouhua/blog/blob/main/public/examples/audit-log/audit_test.go)，用 channel 让后台任务先等一下，等原请求的 context 取消以后，再检查写入时的 `ctx.Err()`。沿用请求上下文，得到 `context canceled`。用独立的上下文，结果是 `nil`。
 
-```go
-go func() {
-  ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-  defer cancel()
-  if err := auditService.CreateAuditLog(ctx, log); err != nil {
-    reportAuditError(err)
-  }
-}()
-```
-
-这么改解决了刚才那个问题，可是如果服务更新，进程刚好在这儿退出了呢？还是会丢。这是我们当时为了不影响正常操作做的取舍。假如某类操作要求一定能查到记录，我会把待发送的事件和业务变更写进同一个数据库事务，再由后台任务负责投递和重试（也就是 outbox）。审计服务还要能认出重复投递的同一个事件。
-
-换成消息队列以后，这个区别仍然存在。比如数据库已经提交，程序还没来得及把消息交给队列，进程就退出了。队列里压根儿没有这条消息，重放多少遍也没有用。把待发送事件跟业务一起存下来，是为了让后面的人知道还有一件事没做完。
-
-有了待发送记录，还得看最老的一条等了多久。用户操作是十点发生的，审计服务十一点恢复，记录十一点才送到。按入库时间查十点到十点半，就又会以为这半个小时什么都没发生。要支持这种补发，事件发生时间和接收时间最好各留一份。
-
-## 记到什么程度
-
-假如我在日志里查到，张三昨天上午十点修改了用户 123 的资料。这条记录有没有用？如果我要查的是谁把这个用户从普通管理员改成了超级管理员，就还得知道张三到底改了什么。说不定他只是帮忙换了个头像。
-
-于是很容易想到，把每次修改前后的数据都存一份。可是用户改了一次密码，审计库里就得多出两份密码吗？再比如查了一页用户列表，要不要把这一页几十个人的资料也存一遍？
-
-我们把操作分成两类。普通查询和一般的资料修改，记下什么人、什么时间、对哪个对象做了什么。删除用户、修改权限、启停账号、调整积分等操作，另外记下修改前后的数据或者差异。下面是当时用的 [Thrift 定义](/2026/thrift-idl-type-safety)的节选。
-
-```thrift
-namespace go audit
-namespace js audit
-
-struct AuditLog {
-  1: required i64 id
-  2: required i64 adminId
-  3: required string adminUsername
-  4: required string operationType  // CREATE/UPDATE/DELETE/APPROVE/REJECT
-  5: required string targetType     // AdminUser/User/Order/Product …
-  6: required i64 targetId
-  7: optional string dataBefore     // 操作前（JSON）
-  8: optional string dataAfter      // 操作后（JSON）
-  9: required string sensitivityLevel  // SENSITIVE/REGULAR
-  10: optional string ipAddress
-  11: optional string userAgent
-  12: required i64 createdAt
-}
-
-service AuditService {
-  CreateAuditLogResponse createAuditLog(1: CreateAuditLogRequest req)
-  QueryAuditLogsResponse queryAuditLogs(1: QueryAuditLogsRequest req)
-}
-```
-
-`targetType` 和 `targetId` 要一起看，用户 123 和订单 123 是两回事。前者用了字符串，各个业务加新对象的时候不用先来改这个接口。代价是大家得约好同一种对象叫什么，否则 `User` 和 `user` 就可能被当成两类。
-
-密码要在写入前去掉，手机号只保留前面三位和后面四位，证件号、银行卡号也各有各的处理规则。前端显示的时候再做一遍脱敏。不过如果原始数据已经进了审计库，光把页面上的几个数字换成星号，查库的人仍然看得见。
-
-| 内容 | 入库前的处理 | 详情里能看到的内容 |
-| --- | --- | --- |
-| 密码 | 不保留值 | `[REDACTED]` |
-| 手机号 | 留前三后四 | `138****5678` |
-| 证件号 | 留前三后四 | `110***********1234` |
-| 银行卡号 | 留前四后四 | `6222********1234` |
-
-比如下面这个函数只处理已经规范成十一位数字的手机号。要是遇到带区号、空格，甚至根本就不符合预期的值，宁可整段隐去，也不按固定位置去切。
+实际处理时，我们在启动 goroutine 之前就把请求里的数据取出来，发送审计请求时用 `context.Background()`。如果希望单独限制发送时间，还可以像下面这样给它加一个[超时](https://pkg.go.dev/context#WithTimeout)。
 
 ```go
-var phonePattern = regexp.MustCompile("^[0-9]{11}$")
-
-func MaskPhone(phone string) string {
-  if !phonePattern.MatchString(phone) {
-    return "[REDACTED]"
-  }
-  return phone[:3] + "****" + phone[7:]
-}
+go func(payload []byte) {
+    ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+    defer cancel()
+    if err := send(ctx, payload); err != nil {
+        report(err)
+    }
+}(payload)
 ```
 
-比起把整份用户资料转成 JSON 再找出里面所有敏感字段，我更愿意在记录操作时把需要的字段挑出来。比如改角色只用得到管理员 id、原来的角色和新角色，根本没必要让密码字段有机会走到序列化那一步。
+这里的 `payload` 已经序列化好了，发送期间不再修改。三秒是示例里的超时时间。把 `WithTimeout` 的第一个参数换回原请求的 `ctx`，父级取消时，这三秒也等不到了。
 
-还有个小问题，假如用户换了个手机号，恰好两次被遮掉的都是中间四位，脱敏以后看起来就完全一样。所以需要知道这个字段是否改过，可以在脱敏之前比较，留下「手机号已变更」这个事实就够了。
+### 接口返回成功时，日志写到哪一步了？
 
-## 怎么查
+我们把发送放到了后台，审计服务收到请求以后，里面又起了一个 goroutine 写数据库。两边分开看都很快，合起来有个问题，调用方等到的到底是哪一步？
 
-```sql
-CREATE TABLE `audit_logs` (
-  `id` BIGINT PRIMARY KEY AUTO_INCREMENT,
-  `admin_id` BIGINT NOT NULL,
-  `admin_username` VARCHAR(128) NOT NULL,
-  `operation_type` VARCHAR(128) NOT NULL,
-  `target_type` VARCHAR(128) NOT NULL,
-  `target_id` BIGINT NOT NULL,
-  `data_before` TEXT,
-  `data_after` TEXT,
-  `sensitivity_level` VARCHAR(32) NOT NULL,
-  `ip_address` VARCHAR(64),
-  `user_agent` VARCHAR(512),
-  `created_at` DATETIME(3) NOT NULL,
-
-  INDEX `idx_admin_id` (`admin_id`),
-  INDEX `idx_operation_type` (`operation_type`),
-  INDEX `idx_target` (`target_type`, `target_id`),
-  INDEX `idx_created_at` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-```
-
-查一个用户的修改历史，用 `target_type` 和 `target_id` 的联合索引。查某个人做过的操作，按 `admin_id` 找。有人只看一个时间段，有人要看最近的删除记录，所以时间和操作类型也各建了索引。如果经常查的是某个管理员最近几天的操作，还可以结合慢查询和执行计划，看看是否值得再建一个 `(admin_id, created_at)` 的索引。
-
-列表上根本看不到改动前后的内容，所以查列表的时候我会把那两个 TEXT 字段去掉，点开某一条再查。下面省略了分页和其他筛选条件。
-
-```go
-// 列表：不加载大字段
-func QueryAuditLogs(req *QueryRequest) ([]*AuditLog, error) {
-  var logs []*AuditLog
-  err := db.Select(
-    "id, admin_id, admin_username, operation_type, target_type, target_id, sensitivity_level, created_at",
-  ).
-    Where("created_at >= ?", req.StartTime).
-    Find(&logs).Error
-  return logs, err
-}
-
-// 详情：再取全文
-func GetAuditLogDetail(id int64) (*AuditLog, error) {
-  var log AuditLog
-  err := db.First(&log, id).Error
-  return &log, err
-}
-```
-
-## 改了什么
-
-把两份 JSON 转成 map，两边的 key 合起来逐个比较，才不会漏掉新增和删除的字段。下面是一次比较的结果。
+我用项目里的写入 handler 做了一次本地测试。保留参数绑定和响应代码，把访问数据库的部分换成一个能控制返回时机的测试实现。先让写入停在那里，看看接口会不会返回。
 
 ```json
 {
-  "role": {
-    "before": "ADMIN",
-    "after": "SUPER_ADMIN"
-  },
-  "status": {
-    "before": 0,
-    "after": 1
-  },
-  "updated_at": {
-    "before": "2024-05-01T10:00:00Z",
-    "after": "2024-05-06T15:30:00Z"
-  }
+  "code": 0,
+  "message": "审计日志创建成功",
+  "data": { "id": 0, "message": "审计日志创建成功" }
 }
 ```
 
-大致的实现如下。为了容易看，下面只比较第一层，嵌套对象交给 `isEqual`。如果还要区分「字段删掉」和「值改成空」，就得把两个 exists 也留下来。
+HTTP 状态码是 200。我还没允许写入函数返回，响应里已经有了「创建成功」和一个值为 0 的 id。程序从结构体里读 id 的时候，还没等到数据库给它赋值。接下来我让写入返回一个错误。服务端可以把这个错误记到程序日志里，刚才那份响应却已经发出去了。
 
-```go
-func (s *AuditService) GenerateDataDiff(before, after interface{}) (string, error) {
-  beforeMap, err := toMap(before)
-  if err != nil { return "", err }
-  afterMap, err := toMap(after)
-  if err != nil { return "", err }
+这件事给我最大的提醒是，即使把业务端改成同步调用审计接口，等到的也只是接收端已经开始处理。想让接口返回的成功表示记录已经保存，接收端就得等到数据库写入成功，再把生成的 id 返回去。
 
-  allKeys := make(map[string]bool)
-  for k := range beforeMap {
-    allKeys[k] = true
-  }
-  for k := range afterMap {
-    allKeys[k] = true
-  }
+## 业务和审计怎么一起提交
 
-  diff := make(map[string]interface{})
-  for key := range allKeys {
-    beforeVal, beforeExists := beforeMap[key]
-    afterVal, afterExists := afterMap[key]
+即使接收端等到写库才返回，业务端提交了角色变更，进程恰好在发送审计请求之前退出，还是会丢一条记录。这时把 HTTP 换成消息队列也一样，队列还没收到那条消息。
 
-    if beforeExists && !afterExists {
-      diff[key] = map[string]interface{}{"before": beforeVal, "after": nil}
-      continue
-    }
-    if !beforeExists && afterExists {
-      diff[key] = map[string]interface{}{"before": nil, "after": afterVal}
-      continue
-    }
-    if beforeExists && afterExists && !isEqual(beforeVal, afterVal) {
-      diff[key] = map[string]interface{}{"before": beforeVal, "after": afterVal}
-    }
-  }
-
-  b, err := json.Marshal(diff)
-  return string(b), err
-}
-```
-
-有一段时间，几乎每条修改记录里都能看到 `updated_at`。这个字段是自动更新的，每改一次都要变，而操作时间列表里已经有了。后来再看这种对比，我倒希望它干脆不要出现。
-
-类似的还有，时间精确到秒还是毫秒，字段没传跟传了 `null` 算不算一样，嵌套对象里只改了一个值要显示多少内容。这些事得看字段本身的含义。展示的时候我们用左右对照的方式，字段多的时候可以只看改动的几行。
-
-```tsx
-import ReactDiffViewer from 'react-diff-viewer-continued';
-
-function DataDiffComponent({ dataBefore, dataAfter }: Props) {
-  const before = JSON.parse(dataBefore || '{}');
-  const after = JSON.parse(dataAfter || '{}');
-
-  const maskedBefore = maskSensitiveFields(before);
-  const maskedAfter = maskSensitiveFields(after);
-
-  const beforeText = JSON.stringify(maskedBefore, null, 2);
-  const afterText = JSON.stringify(maskedAfter, null, 2);
-
-  return (
-    <ReactDiffViewer
-      oldValue={beforeText}
-      newValue={afterText}
-      splitView={true}
-      showDiffOnly={false}
-      useDarkTheme={false}
-    />
-  );
-}
-```
-
-比如把下面两行改动放在详情页上，看到角色的变化就知道大概出了什么事。字段再多些，可以把上面的 `showDiffOnly` 改成 true。展示变更前后的完整对象和只保存差异，是两种存法，后者得先把差异里的 before、after 分别取出来。
+对于必须跟业务变更一起保存的记录，如果就在同一个库里，我会直接在同一个事务里写审计表。需要把记录集中到别的服务时，可以把一条待发送的事件写进业务库，也就是 [Transactional Outbox](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html) 的做法。
 
 ```text
-  "id": 123,
-  "username": "zhangsan",
-- "role": "ADMIN",
-+ "role": "SUPER_ADMIN",
-- "status": 0,
-+ "status": 1,
-  "email": "zhangsan@example.com"
+业务事务内
+  锁定操作对象，读取原有角色
+  修改角色关联，读取新角色
+  写入待发送事件，保存 event_id、操作时间和两份快照
+  提交
+
+事务提交后
+  后台任务投递事件
+  审计服务按 event_id 去重，写入成功后确认
+  发送方收到确认，标记为已送达
 ```
 
-还有一点，比较时最好让两边按同一个字段顺序输出。JSON 对象里的键交换一下位置，业务数据并没有变，纯文本的对比工具却可能标出一整片红绿。比如权限列表也有类似的问题。如果顺序本身有意义，就得保留。只要表示拥有哪几项权限，比较前可以先按权限编号排一下序。
+`event_id` 要在业务事务里生成一次，后面重试都用同一个。否则审计服务已经写完，确认消息丢了，发送方再投递一次，后台看起来就像这个管理员在同一时间改了两次角色。
 
-## 能撤销吗
+前面那套异步 HTTP 写入还做不到这一点。要是决定给分配角色的操作加上这层保证，就得接受一个后果。哪怕角色关联已经改好了，只要待发送事件没能写进业务库，整个事务也得回滚。至于审计服务暂时不可用，倒不影响这笔事务提交。
 
-既然改之前的数据都有了，在详情页上加个「撤销」按钮似乎也很方便。可是张三上午把用户提成了超级管理员，李四下午又把这个账号停用了。现在要撤销张三的操作，直接把上午那份数据写回去，连李四下午做的事情也一起撤销了。何况还有些字段早就脱敏了，根本还原不了。
+## 查询和撤销
 
-所以真要支持撤销，我会让它走一次新的业务操作，核对当前状态，重新检查权限，这次操作本身也要记下来。
-
-我们当时做到的是事后能查、能比较。历史记录还得手工清理，没有自动归档，也没有实时告警和导出。再往后做，我会优先考虑批量删除和权限提升的提醒。一个普通管理员刚被改成了超级管理员，过一个星期才有人想起来查，跟当时就有人知道，差别还是挺大的。
-
-这里还有种比修改更难撤销的操作，导出。事后可以收回下载链接，却没办法从日志里知道对方已经把文件另存了几份。真要调查，至少得知道导出的范围、字段、行数、任务编号和最终结果。单看一条「张三查询了用户列表」，无从判断是看了第一页，还是把整个列表都取走了。
-
-所以我会把申请导出、文件生成和实际下载分开记。文件生成失败了，跟成功生成却没人下载，用同一个「导出成功」来表示都有问题。这里也能看出前面那张表的局限，它记了操作类型，却没有单独的任务编号和操作结果。要回答上面的问题，得把记录的内容一起补上，光加一个筛选项没用。
-
-## 如果接着做
-
-我把后面几件事也记在这里，免得跟前面已经做完的混在一起。
-
-### 告警发给谁
-
-| 要留意的操作 | 可以先试的条件 | 收到提醒的人还需要什么 |
-| --- | --- | --- |
-| 批量删除 | 同一个人五分钟内删了超过约定数量的对象 | 对象清单、操作时间和对应的工单 |
-| 提升权限 | 普通管理员变成超级管理员 | 谁替谁改的，有没有审批记录 |
-| 异常时段 | 凌晨两点到六点发生敏感操作 | 值班安排和当晚有没有计划内的发布 |
-| 来源变化 | 跟平时办公网络不一样 | 账号、时间，以及是否有出差或远程办公的情况 |
-
-比如运营本来就有个批量下架功能，一次勾两百条，发两百封邮件大概只会让人把提醒关掉。保留每一个对象的操作记录，提醒的时候按一次任务合到一起，点开还能查明细，可能要好一些。至于多少条算多，得先看看平时的操作量。
-
-假如以后把异步 HTTP 换成消息队列，告警规则也可以直接订阅同一份事件。不过要先想清楚，队列积压后一次补来三百条删除记录，是刚刚五分钟删了三百条，还是上个星期陆续删了三百条？这里仍然得按操作发生的时间统计，还要按事件编号去重。否则刚把积压处理完，值班同事又会以为出了第二次事故。
-
-### 归档
-
-假定业务上大部分查询都在三个月以内，可以先把这部分留在主表，三个月到一年的放历史表，再早的按月放到对象存储。这里的三个月和一年只是举例，过了这个时间是换个地方存，跟允许删除还差一层。
-
-我会先按一个固定的截止时间和一段 id 试着复制。下面假设归档表和主表结构相同，保留原来的主键。
+回到最早的问题，昨天谁给 42 号管理员加了角色？先按对象类型和编号找到记录，再看操作人和前后两份快照。
 
 ```sql
-INSERT INTO audit_logs_archive
-SELECT * FROM audit_logs
-WHERE created_at < :cutoff AND id BETWEEN :start_id AND :end_id;
-
-SELECT COUNT(*) AS missing
-FROM audit_logs a
-LEFT JOIN audit_logs_archive b ON a.id = b.id
-WHERE a.created_at < :cutoff AND a.id BETWEEN :start_id AND :end_id
-  AND b.id IS NULL;
+SELECT id, admin_id, admin_username, created_at, data_before, data_after
+FROM audit_logs
+WHERE target_type = 'AdminUser' AND target_id = 42
+  AND operation_type = 'UPDATE'
+  AND created_at >= ? AND created_at < ?
+ORDER BY created_at, id;
 ```
 
-先试算有多少行，复制后核对主键、行数和内容，再试一下从后台查跨月的数据。确认历史记录能读、备份能恢复，才考虑分批清理已经核对过的那一批。归档做到一半停下来，下次要能知道上次完成到了哪儿。
+查某个对象的历史，我们给 `(target_type, target_id)` 建了联合索引。反过来查 7 号管理员昨天改过哪些账号，就要按 `admin_id` 查。列表上只显示操作人、时间、动作和对象时，查询也可以先不取两列大段的 JSON，打开详情再查。
 
-### 导出
+这里还有个容易忽略的时间差。表里的 `created_at` 是审计记录的创建时间。如果昨天 23:59 改了角色，今天 00:01 记录才入库，按昨天的日期查，恰好查不到这一次操作。以后要是支持失败重试，这个时间差还会更大。我会把操作发生时间和审计入库时间分开存，前一个用来查谁在什么时候改了什么，后一个用来查日志迟了多久才送到。
 
-页面上已经能筛选时间、操作人、操作类型和对象，导出就应该沿用同一组查询条件。前端这一段倒很简单，下面拿 CSV 举例。
+查到两份快照以后，很容易想到在旁边放一个「撤销」按钮。不过，昨天把角色从 2、5 改成了 2、8，今天又有人加了一个角色 9。现在把昨天的快照写回去，连今天的 9 也一起删了。
 
-```ts
-async function exportAuditLogs(filters: QueryFilters) {
-  const response = await api.audit.exportAuditLogs({
-    ...filters,
-    format: 'csv', // csv | json | pdf
-  });
-  const blob = new Blob([response.data], { type: 'text/csv' });
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `audit-logs-${Date.now()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-```
-
-给人用表格看可以用 CSV，要交给程序处理可以用 JSON，需要固定版式的再生成 PDF。更麻烦的是谁可以导出多少条，能不能看详情，导出的字段是不是也经过了脱敏。最后还有一件容易忘掉的事，某人导出了过去一个月所有管理员的操作记录，这件事本身也该在日志里查得到。
+所以真要撤销昨天的操作，我会先把这次准备移除的 8 和恢复的 5 列出来，核对当前的角色，重新检查操作人的权限，再做一次角色变更。这次变更，也得留下一条审计记录。

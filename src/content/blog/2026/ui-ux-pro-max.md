@@ -1,6 +1,6 @@
 ---
-title: ui-ux-pro-max：做界面时查的设计资料
-description: 宠物美容店的预约页，可以查到配色、字体和页面布局，至于预约按钮放在哪儿，得看用户是来干什么的。
+title: UI/UX Pro Max：可检索的界面设计资料库
+description: UI/UX Pro Max 可以按产品类型检索配色、字体和布局，也能按技术栈查找具体的界面实现建议。
 tags:
   - AI
   - skill
@@ -12,21 +12,36 @@ type: post
 date: 2026-09-19 23:00:00
 ---
 
-比如要给一家宠物美容店做个网页，希望看上去活泼、友好一点，用户可以在上面预约。
+UI/UX Pro Max 是一套可供 AI 编程助手检索的界面设计资料库。它能根据产品类型生成一套包含布局、配色、字体和交互规则的设计方案，也能按技术栈查找某个组件的实现建议。
 
-活泼一点，具体用什么颜色呢？假如已经选好了一个颜色，拿它做大面积的背景和拿它做预约按钮的底色，效果恐怕差得挺远。还有按钮上的字用什么颜色，放在手机上看清不清楚，等等。平时很少做设计，临时要找一组能放在一起用的颜色还挺麻烦的。
+## 生成设计方案
 
-[UI/UX Pro Max](https://www.uupm.cc/) 里就有这么一份按产品类型整理的配色表。每一组都给了主色、辅色、按钮色、背景色、文字和边框的颜色。跟直接搜「好看的配色」相比，起码省了自己拿几个色块在页面上挨个试的工夫。
+新项目还没有设计规范时，可以先告诉编程助手产品的用途、主要用户和使用设备，让它整理设计建议，选定方案以后再写页面。
 
-类似的资料还有字体搭配、界面风格、落地页结构、图表和交互规则。字体可以查到 Google Fonts 和 Tailwind 的写法，图表可以查适合用哪个库。写 React、Vue 或者 SwiftUI，也有各自的例子。
+它给出的配色方案会注明每种颜色的用途，区分主色、辅色、按钮、背景、文字和边框。字体搭配、页面结构和图表选型也可以分别检索。
 
-我看这版资料里有 57 种界面风格、95 套配色、56 组字体、24 种图表和 29 种落地页结构。除了前面提到的几个技术栈，还有 Next.js、Svelte、React Native、Flutter 和 Tailwind。比如图表一项，除了给 Chart.js、Recharts 或 D3.js 的例子，还会提醒你，两条曲线如果只靠红绿两种颜色来区分，可能有人根本分不出来。
+项目里已经有组件库时，可以只查眼下要解决的问题，沿用原来的视觉规范。
 
-把它作为 skill 装好以后，直接把开头那句话告诉 agent，它会拿「宠物服务」「活泼、友好」「落地页」「预约」这些条件去查资料，再根据查到的结果做页面。做完还可以检查一下，换到深色模式文字看不看得清，屏幕窄一点按钮会不会被挤出去，预约提交的过程中有没有反馈。
+## 安装和检索
 
-不过，还有个条件刚才没说。假如用户是第一次来这家店，大概要先看有哪些服务、怎么收费。假如是每个月都来的老客户，他可能就想看一下周六下午还有没有空。两次查出来的配色和字体完全可以一样，预约按钮前面需要放多少东西，就很不一样了。
+用官方命令行工具安装，初始化时指定编程助手。
+
+```bash
+npm install -g ui-ux-pro-max-cli
+uipro init --ai codex
+```
+
+Claude Code 对应 `uipro init --ai claude`。装好后可以直接描述需求，也可以用 Python 3 运行检索脚本。下面用 Claude Code 的项目目录举例。
+
+```bash
+cd .claude/skills/ui-ux-pro-max/scripts
+python3 search.py "internal operations dashboard" --design-system -f markdown
+python3 search.py "form validation" --stack react
+```
+
+第一条命令以 Markdown 输出一套管理后台的设计建议。第二条把检索范围限定在 React 的表单校验。
 
 ## 仓库与文档
 
-- 说明：[UI/UX Pro Max](https://www.uupm.cc/)
-- 仓库：[nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)
+- [UI/UX Pro Max 官网](https://www.uupm.cc/)
+- [GitHub 仓库](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) · [设计系统生成命令](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill#design-system-command-advanced)

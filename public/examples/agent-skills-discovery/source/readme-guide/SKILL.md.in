@@ -1,0 +1,6 @@
+---
+name: readme-guide
+description: 检查 README 中的相对链接，并按写作约定整理安装说明。
+---
+
+参考 references/style-guide.md。用 Python 3 运行本技能目录里的 scripts/check.py，传入 README 文件路径。列出失效的本地链接和对应行号。

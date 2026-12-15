@@ -1,6 +1,6 @@
 ---
 title: 用 Thrift IDL 拉齐前后端类型
-description: 更新用户信息时，id 在路径里，昵称在请求体里。我们把这些约定写进 Thrift，再生成两端代码和文档。
+description: 前后端共用一份 Thrift 接口定义。把头像从选填改成必填，重新生成 TypeScript 和 Go 代码，再把旧客户端的请求交给 Hertz，看看哪里会报错。
 tags:
   - Thrift
   - TypeScript
@@ -12,607 +12,266 @@ type: post
 date: 2026-04-20 11:32:27
 ---
 
-给修改个人资料的接口加一个头像字段，有几处要改？
+我们在一个 Go 和 TypeScript 的项目里，用 Thrift 定义了前后端之间的 HTTP 接口。后端用 Hertz 提供服务，前端发的是普通的 HTTP 请求，传输的数据也是 JSON。
 
-后端接收请求的结构体里要加一个字段，前端也要在 TypeScript 里加一个字段。还得在接口文档里写清楚，是传图片的地址还是图片本身，改昵称的时候要不要把以前的头像一起传过来。
+选 Thrift 多半是出于习惯。后端已经在用它生成 Go 结构体了，前端要用到的字段和类型，这份文件里都有。我想做的是让前后端共用同一份接口定义。
 
-商量的结果很简单，传图片地址，选填。把这件事用 Go 写一遍，用 TypeScript 再写一遍，最后用中文写一遍，似乎也费不了几分钟。不过三处有一处漏了，前端的代码能编译，后端的代码也能编译，往往要等到两个人开始联调才知道漏了哪一处。
+拿修改用户资料的接口来说，前端写了 `avatar?: string`，后端写了 `Avatar *string`，文档上再注明头像选填。三处写得一模一样，今天当然没问题。明天把头像改成必填，后端改了，前端漏了，两边各自编译一遍，都能通过。
 
-后来我们就只写一遍。后端本来就在用 [Thrift](https://thrift.apache.org/) 生成 Go 的结构体，所以顺便给这份 IDL 加了点东西，让它也能生成前端的类型、调用接口的代码、后端的路由，以及接口文档。
+我希望的是，改完接口定义，重新生成代码，前端那个只传了昵称的地方就能报错，而且能告诉我是哪一个文件的哪一行。
 
-## 加了点什么
+## 一处改动，两端的结果
 
-下面把业务简化成查询和修改用户信息两个接口。分页、时间戳和通用的返回值等放在公共文件里，用户相关的定义单独放在一起。
+为了看看这个过程，我写了个[可以单独运行的例子](https://github.com/zhouhua/blog/tree/main/public/examples/thrift-profile)。先用头像选填的版本生成客户端，保留它发出的请求。然后只改请求结构体里的一个词。
 
-```text
-packages/thrift/src/main/thrift/
-├── common.thrift          # Result、PageRequest、枚举
-├── common_go.thrift       # Go 侧通用类型包装
-├── user.thrift            # 用户域
-├── catalog.thrift         # 目录 / 资源域
-├── payment.thrift         # 支付域
-├── auth.thrift            # 认证域
-└── ...
+```diff
+- 3: optional string avatar (api.body="avatar")
++ 3: required string avatar (api.body="avatar")
 ```
 
+重新生成代码，再编译原来的调用。
+
+```ts
+updateUser({ id: '42', nickname: 'A' })
+```
+
+TypeScript 报错的位置正好是这行代码。
+
+```text
+call.ts(4,14): error TS2345: Argument of type '{ id: string; nickname: string; }'
+is not assignable to parameter of type 'UpdateUserRequest'.
+Property 'avatar' is missing in type '{ id: string; nickname: string; }'
+but required in type 'UpdateUserRequest'.
+```
+
+可是已经装在用户手机上的旧客户端，没机会跟着我再编译一次。所以我又把刚才保留的三份请求，原样交给两版服务端处理。
+
+| `PUT /user/42` 的请求体 | 头像选填 | 头像必填 |
+| --- | ---: | ---: |
+| `{"nickname":"A"}` | 200 | 400 |
+| `{"nickname":"A","avatar":""}` | 200 | 200 |
+| `{"nickname":"A","avatar":"a.png"}` | 200 | 200 |
+
+这是用 Hertz 生成的路由和默认 handler 跑出来的结果。返回 200 只说明参数绑定和校验通过了，示例里还没有写数据库的逻辑。第二行也很有意思，头像已经必填了，传个空字符串却能通过。后面再看它是怎么校验的。
+
+## 接口定义里写什么
+
+下面是例子里完整的 [profile.thrift](https://github.com/zhouhua/blog/blob/main/public/examples/thrift-profile/profile.thrift)。IDL 是 Interface Definition Language 的缩写，在这份文件里可以定义结构体、枚举、服务和方法。
+
 ```thrift
-namespace go user
-
-include "common_go.thrift"
-
-struct User {
-  1: required i64 id (api.description="用户 ID，唯一标识符")
-  2: required string phone (api.description="手机号")
-  3: required string nickname (api.description="昵称")
-  4: optional string avatar (api.description="头像 URL")
-  5: required common_go.UserRole role (api.description="用户角色")
-  6: required common_go.UserStatus status (api.description="用户状态")
-  7: required common_go.Timestamp createTime (api.description="创建时间")
-  8: optional common_go.Timestamp updateTime (api.description="更新时间")
-}
-
-struct GetUserRequest {
-  1: required i64 id (api.path="id", api.description="用户 ID")
-}
+namespace go profile
 
 struct UpdateUserRequest {
-  1: required i64 id (api.path="id", api.description="用户 ID")
-  2: required string nickname (api.body="nickname", api.description="昵称")
-  3: optional string avatar (api.body="avatar", api.description="头像 URL")
+  1: required string id (api.path="id")
+  2: required string nickname (api.body="nickname")
+  3: optional string avatar (api.body="avatar")
+}
+
+struct UpdateUserResponse {
+  1: required string nickname
+  2: optional string avatar
 }
 
 service UserService {
-  common_go.Result getById(1: GetUserRequest request) (
-    api.get="/user/:id"
-    api.summary="获取用户信息"
-    api.description="根据用户 ID 查询用户详细信息"
-  )
-
-  common_go.Result updateUser(1: UpdateUserRequest request) (
+  UpdateUserResponse updateUser(1: UpdateUserRequest request) (
     api.put="/user/:id"
-    api.summary="更新用户信息"
-    api.description="修改用户的昵称、头像等信息"
   )
 }
 ```
 
-单看 `UpdateUserRequest`，很容易知道调用的时候要传 id、昵称，头像可以不传。可是拿着这三个参数，怎么发一个 HTTP 请求呢？
+`UpdateUserRequest` 里有三个字段，实际发出去的请求体里最多只有两个。因为 `id` 已经在 URL 里了。
 
-看一下 `updateUser` 上的 `api.put`，才知道应该往 `/user/:id` 发一个 PUT 请求。再看字段上的注解，`api.path` 说明 id 用来替换路径里的 `:id`，`api.body` 说明昵称和头像要放在 JSON 里。如果是搜索接口，写上 `api.query`，参数就拼进查询字符串里。`api.summary` 和 `api.description` 留给文档用。
+```http
+PUT /user/42 HTTP/1.1
+Content-Type: application/json
 
-这些 `api.*` 都是项目里的约定。只在方法上写了 `/user/:id`，却没说哪个字段是路径参数，最好在生成的时候就报错。等到写 handler 的时候手工取一下 id，后端倒是好了，前端生成的请求还是错的。
-
-把这几个约定列在一起看更清楚。
-
-| 注解 | 作用域 | 含义 | 示例 |
-|------|--------|------|------|
-| `api.description` | 字段 / 方法 | 说明，进文档 | `api.description="用户 ID"` |
-| `api.path` | 字段 | 路径参数 | `api.path="id"` → `/user/:id` |
-| `api.query` | 字段 | 查询串 | `api.query="keyword"` → `?keyword=` |
-| `api.body` | 字段 | JSON body | `api.body="nickname"` → `{"nickname":"..."}` |
-| `api.get` / `post` / `put` / `delete` | 方法 | HTTP 方法 + 路径 | `api.post="/user/create"` |
-| `api.summary` | 方法 | 短标题 | `api.summary="创建用户"` |
-
-比如现在要把用户 id 从路径里挪到查询字符串，除了把路径里的 `/:id` 去掉，还得把 `api.path` 改成 `api.query`。这件事只改一处定义，下面几个文件里都会有变化。
-
-```text
-Thrift IDL（接口定义）
-    │
-    ├─► TS 类型 + API client（前端包）
-    ├─► Go 路由 Register + request struct（服务骨架）
-    └─► OpenAPI 3 JSON → 文档站（Scalar 等）
+{"nickname":"A"}
 ```
 
-## 前端少写了什么
+只看 [Thrift 的字段定义](https://thrift.apache.org/docs/idl)，能知道 `id` 是个必填的字符串。至于它应该放在 URL 里，还是放在 JSON 里，得看括号里的注解。上面几项沿用了 [Hertz 的 IDL 注解](https://www.cloudwego.io/zh/docs/hertz/tutorials/toolkit/annotation/)。
 
-脚本把 struct、enum 和 service 解析出来，先生成类型。前面那个「选填」到了这里就变成了一个问号。
+| 注解 | 客户端 | 服务端 |
+| --- | --- | --- |
+| `api.put="/user/:id"` | 发起 PUT 请求 | 注册匹配这条路径的路由 |
+| `api.path="id"` | 用 id 的值替换 `:id` | 从路径里取 id |
+| `api.body="nickname"` | 在 JSON 里写入 nickname | 从请求体里读 nickname |
 
-```ts
-// packages/thrift/src/generated/user.ts
-export interface User {
-  id: number;
-  phone: string;
-  nickname: string;
-  avatar?: string;
-  role: UserRole;
-  status: UserStatus;
-  createTime: string;
-  updateTime?: string;
-}
+前端和后端正好要做一对相反的操作。前端把一个对象拆成路径和请求体，后端再把这两部分拼回一个结构体。同一份定义要管的，除了字段类型，还有这一拆一合的规则。
 
-export interface GetUserRequest {
-  id: number;
-}
+还有一点，`avatar` 在请求和响应里各写了一次。修改资料时允不允许省略头像，跟查回来的资料里有没有头像，是两个独立的约定。刚才的实验只改了 `UpdateUserRequest`。如果为了少写几个字段，让请求和响应都用同一个 `User`，改了一个，另一个就跟着变了。
 
-export interface UpdateUserRequest {
-  id: number;
-  nickname: string;
-  avatar?: string;
-}
+## 生成 TypeScript
+
+项目里有自己的脚本解析 Thrift。为了让例子能脱离项目运行，这里把解析的工作交给 Apache Thrift 编译器，先让它输出 JSON，再用一个小脚本生成 TypeScript。
+
+```bash
+thrift --gen json -out . profile.thrift
+node generate.mjs
 ```
 
-从定义到这份代码，中间还有一步。拿到 Thrift 的语法树以后，要把方法、参数和注解整理到一起。我把生成请求方法的部分摘出来，省掉了解析器和 import 的生成。
-
-```ts
-// packages/thrift/scripts/generate-api-client.ts
-interface ServiceMethod {
-  name: string;
-  returnType: string;
-  requestType: string;
-  http: {
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE';
-    path: string;
-    pathParams: string[];
-  };
-}
-
-interface ParsedService {
-  name: string;
-  methods: ServiceMethod[];
-}
-
-function generateApiClient(service: ParsedService): string {
-  return `
-export function create${service.name}(client: HttpClient) {
-  return {
-    ${service.methods
-      .map(
-        (method) => `
-    ${method.name}: (request: ${method.requestType}) =>
-      client.${method.http.method.toLowerCase()}<${method.returnType}>(
-        '${method.http.path}',
-        request
-      )`,
-      )
-      .join(',\n')}
-  };
-}
-`;
-}
-```
-
-这里有个前提，交给模板的每一个方法都已经找到了对应的 HTTP 方法和路径。检查这件事放在解析的时候比较好办，能报出具体的文件名和行号。等到拼出来一大段 TypeScript，报错的地方就变成了某一个生成文件的第几行。
-
-接下来给每个 service 生成一个函数，传进去一个项目里公用的 `HttpClient`，就可以调这个 service 下面的接口了。
-
-```ts
-// packages/thrift/src/generated/services/user.ts
-import type { HttpClient } from '@example/api-client';
-import type { Result, GetUserRequest, UpdateUserRequest } from '../user';
-
-export function createUserService(client: HttpClient) {
-  return {
-    getById: (request: GetUserRequest) =>
-      client.get<Result>('/user/:id', request),
-    updateUser: (request: UpdateUserRequest) =>
-      client.put<Result>('/user/:id', request),
-  };
-}
-```
-
-比如修改昵称，页面里写的就剩下这么几行。
-
-```ts
-const userService = createUserService(apiClient);
-
-await userService.updateUser({
-  id: 123,
-  nickname: '新昵称',
-});
-```
-
-这里有个普通的 HTTP 库不会替我们做的事情。`HttpClient` 得把 123 填到路径里，最后发出去的是 `PUT /user/123`，请求体里只有 `nickname`。也可以让生成器把替换路径的代码都写出来，我们当时把这段公共逻辑放在了 client 里。
-
-把创建 client 的过程也放进来，查询和更新可以共用一份配置。下面假定已经给查询结果补上了具体的 `data` 类型。
-
-```ts
-import { createApiClient } from '@example/api-client';
-import { createUserService } from '@example/thrift/services/user';
-
-const apiClient = createApiClient({ baseURL: '/api' });
-const userService = createUserService(apiClient);
-
-async function loadUser(userId: number) {
-  const result = await userService.getById({ id: userId });
-  if (result.code === 0 && result.data) {
-    // TypeScript 推断 result.data 为 User（视 Result 泛型约定而定）
-    console.log(result.data.nickname);
-  }
-}
-
-await userService.updateUser({
-  id: 123,
-  nickname: '新昵称',
-  // avatar: 123,  // 编译错误：类型不匹配
-});
-```
-
-至于生成的类型是不是都可信，还要看原来的定义有没有把信息给够。比如上面两个方法返回的都是 `common_go.Result`，光凭这几个字，生成器怎么知道 `getById` 的 `data` 是个 User？要么给不同的方法定义具体的返回结构，要么另外约定泛型参数怎么取，否则前端拿到的还是一个不知道里面装了什么的 `data`。
-
-还有个例子是 `i64`。上面的示例把 id 生成为 `number`，小数字没问题，超过 JavaScript 的安全整数范围就可能丢精度。所以大整数 id 我更愿意直接约定对外传字符串。等 JSON 已经解析成不准确的数字，再转成字符串就晚了。
-
-## 后端少写了什么
-
-我们用 [Hertz](https://www.cloudwego.io/docs/hertz/) 做 HTTP 服务。前端用来生成请求的那几个注解，后端正好可以拿来注册路由，连中间件挂在哪一级也可以在模板里约定好。
-
-```go
-// go-services/user-service/router_gen.go
-package main
-
-import (
-  "github.com/cloudwego/hertz/pkg/app/server"
-  user "example.com/platform/user-service/biz/handler/user"
-)
-
-func GeneratedRegister(r *server.Hertz) {
-  root := r.Group("/", rootMw()...)
-  {
-    _user := root.Group("/user", _userMw()...)
-    _user.GET("/:id", append(_getbyidMw(), user.GetById)...)
-    _user.PUT("/:id", append(_updateuserMw(), user.UpdateUser)...)
-  }
-}
-```
-
-生成注册函数也可以用同一个 `ParsedService`。下面是模板的写法，`generateRouteGroups` 把前缀相同的路径放在一起，再分别生成每个分组和方法的中间件调用。
-
-```ts
-// packages/thrift/scripts/generate-go-routes.ts（示意）
-function generateGoRouter(service: ParsedService): string {
-  return `
-package ${service.name.toLowerCase()}
-
-import (
-  "github.com/cloudwego/hertz/pkg/app/server"
-)
-
-func Register(r *server.Hertz) {
-  root := r.Group("/", rootMw()...)
-  {
-    ${generateRouteGroups(service.methods)}
-  }
-}
-`;
-}
-```
-
-我们把这个文件和真正处理请求的代码分开了。上面的注册函数每次都可以删了重生成，下面这个函数却不能这么干。第一次生成时给它留个空实现，以后再加字段，原来已经写好的业务代码还得留着。
-
-```go
-func GetById(ctx context.Context, c *app.RequestContext) {
-  var req user.GetUserRequest
-  if err := c.BindAndValidate(&req); err != nil {
-    c.JSON(400, user.Result{Code: 400, Message: err.Error()})
-    return
-  }
-
-  userData, err := service.GetUserById(ctx, req.Id)
-  if err != nil {
-    c.JSON(500, user.Result{Code: 500, Message: err.Error()})
-    return
-  }
-
-  c.JSON(200, user.Result{Code: 0, Data: userData})
-}
-```
-
-`GetById` 里通过 `BindAndValidate` 把参数绑定到生成的 `GetUserRequest` 上，再交给业务代码。至于登录的这个人能不能看 123 号用户的资料，查不到这个人应该怎么办，这些事情还是得自己写。
-
-这一段用 Hertz，主要是原来的项目在用它，路由分组和参数绑定也正好可以接上。这里没有拿同样的接口跟标准库做过压测，不能由此推断换成 Hertz 会快多少。
-
-## 文档也跟着改
-
-同一份解析结果我们还会再用一次，生成 [OpenAPI](https://spec.openapis.org/oas/latest.html) 文档。比如前面的修改接口，生成出来大致是这样。
-
-```yaml
-/user/{id}:
-  put:
-    summary: 更新用户信息
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer, format: int64 }
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [nickname]
-            properties:
-              nickname: { type: string }
-              avatar: { type: string }
-```
-
-这只是请求部分。`:id` 得换成 `{id}`，路径和查询参数进 `parameters`，请求体里的两个字段要合成一个对象放进 `requestBody`。再把通用类型、列表、枚举和返回值的引用处理好，网关就可以直接提供生成的 `openapi.json`，用 Scalar 渲染成能在线试调的文档。内部接口和公开接口要分开发布。
-
-## 从一个字段到一份文档
-
-再往下看一下生成文档的脚本。前面加的头像是字符串，从 Thrift 的 `string` 到 OpenAPI 的 `string`，几乎没什么事可做。换成一页用户列表就不一样了。`list<User>` 自己是个数组，里面每一项要引用已经定义过的 User。再嵌套一层，还是同样的处理办法。
-
-下面是简化过的代码。假定解析的时候已经把 include 的名字解析好，把路径里的 `:id` 换成了 `{id}`，并按前面的约定拆好了参数。例子里的枚举在 HTTP 接口里按字符串传，实际用数字的地方要跟着序列化结果改。
-
-```js
-// scripts/generate-openapi.js
-const typeMapping = {
-  i16: { type: 'integer', format: 'int32' },
-  i8: { type: 'integer', format: 'int32' },
-  i32: { type: 'integer', format: 'int32' },
-  i64: { type: 'integer', format: 'int64' },
-  string: { type: 'string' },
-  bool: { type: 'boolean' },
-  double: { type: 'number', format: 'double' },
-  Timestamp: { type: 'string', format: 'date-time' },
-};
-
-function convertThriftTypeToOpenAPI(thriftType, structs, enums) {
-  if (typeMapping[thriftType]) {
-    return typeMapping[thriftType];
-  }
-  if (thriftType.startsWith('list<')) {
-    const innerType = thriftType.match(/list<(.+)>/)[1];
-    return {
-      type: 'array',
-      items: convertThriftTypeToOpenAPI(innerType, structs, enums),
-    };
-  }
-  // map<K,V> 可按同样方式递归；键一般落成 string
-  if (structs[thriftType]) {
-    return { $ref: `#/components/schemas/${thriftType}` };
-  }
-  if (enums[thriftType]) {
-    return { type: 'string', enum: enums[thriftType].values };
-  }
-  throw new Error("未定义的类型 " + thriftType);
-}
-
-function generateOpenAPISpec(thriftFiles) {
-  const spec = {
-    openapi: '3.0.0',
-    info: { title: 'Platform API', version: '1.0.0' },
-    paths: {},
-    components: { schemas: {} },
-  };
-
-  for (const file of thriftFiles) {
-    const { structs, enums, services } = parseThriftFile(file);
-
-    for (const [name, struct] of Object.entries(structs)) {
-      spec.components.schemas[name] = {
-        type: 'object',
-        properties: {},
-        required: [],
-      };
-      for (const field of struct.fields) {
-        spec.components.schemas[name].properties[field.name] = {
-          ...convertThriftTypeToOpenAPI(field.type, structs, enums),
-          description: field.description,
-        };
-        if (field.required) {
-          spec.components.schemas[name].required.push(field.name);
-        }
-      }
-      if (!spec.components.schemas[name].required.length) {
-        delete spec.components.schemas[name].required;
-      }
-    }
-
-    for (const service of Object.values(services)) {
-      for (const method of service.methods) {
-        const { httpMethod, path } = parseApiAnnotation(method);
-        if (!spec.paths[path]) spec.paths[path] = {};
-        spec.paths[path][httpMethod.toLowerCase()] = {
-          summary: method.summary,
-          description: method.description,
-          parameters: extractParameters(method.request, structs),
-          requestBody: extractRequestBody(method.request, structs),
-          responses: {
-            '200': {
-              description: 'Success',
-              content: {
-                'application/json': {
-                  schema: { $ref: '#/components/schemas/Result' },
-                },
-              },
-            },
-          },
-        };
-      }
-    }
-  }
-
-  return spec;
-}
-```
-
-这里有两个函数名字很像。`extractParameters` 只取 `api.path` 和 `api.query` 标出来的字段，`extractRequestBody` 则把 `api.body` 的那几个字段重新组成一个对象。整份文档里，前面两个方法会出现在同一个 path 下。截取其中几段对照一下（公共的 Result 和枚举定义略去）。
+第一步生成的 `profile.json` 描述的是接口本身。比如头像这个字段，可以从里面读到这些信息。
 
 ```json
 {
-  "openapi": "3.0.0",
-  "info": { "title": "Platform API", "version": "1.0.0" },
-  "paths": {
-    "/user/{id}": {
-      "get": {
-        "summary": "获取用户信息",
-        "description": "根据用户 ID 查询用户详细信息",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "integer", "format": "int64" },
-            "description": "用户 ID"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Result" }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "summary": "更新用户信息",
-        "description": "修改用户的昵称、头像等信息",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": { "type": "integer", "format": "int64" }
-          }
-        ],
-        "responses": { "200": { "description": "Success" } },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "nickname": { "type": "string", "description": "昵称" },
-                  "avatar": { "type": "string", "description": "头像 URL" }
-                },
-                "required": ["nickname"]
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  "components": {
-    "schemas": {
-      "User": {
-        "type": "object",
-        "properties": {
-          "id": { "type": "integer", "format": "int64", "description": "用户 ID" },
-          "phone": { "type": "string", "description": "手机号" },
-          "nickname": { "type": "string", "description": "昵称" },
-          "avatar": { "type": "string", "description": "头像 URL" },
-          "role": { "$ref": "#/components/schemas/UserRole" },
-          "status": { "$ref": "#/components/schemas/UserStatus" },
-          "createTime": { "type": "string", "format": "date-time" }
-        },
-        "required": ["id", "phone", "nickname", "role", "status", "createTime"]
-      }
-    }
-  }
+  "key": 3,
+  "name": "avatar",
+  "typeId": "string",
+  "annotations": { "api.body": "avatar" },
+  "required": "optional"
 }
 ```
 
-前端同事想知道头像要不要传，只用看 PUT 的 `required` 里有没有 avatar。想知道查用户信息的时候有没有可能拿不到头像，又得去看 User 的 `required`。这两个地方现在碰巧都是选填的，其实完全可以不一样。
+有了这个结构，生成接口类型就很简单了。下面这段[示例代码](https://github.com/zhouhua/blog/blob/main/public/examples/thrift-profile/generate.mjs)只处理这次用到的字符串字段。碰到没实现的类型就报错，免得悄悄生成一个 `any`，后面连类型检查也一起省了。
 
-## 把文档放在哪儿
-
-网关只需要提供一个静态页面和一份 JSON。比如只有这两个文件，可以直接把两个地址写出来，免得让请求里的任意路径都对应到磁盘上。
-
-```go
-func RegisterDocs(h *server.Hertz) {
-  h.GET("/docs/", func(ctx context.Context, c *app.RequestContext) {
-    c.File("docs/index.html")
-  })
-  h.GET("/docs/openapi.json", func(ctx context.Context, c *app.RequestContext) {
-    c.File("docs/openapi.json")
-  })
+```js
+function emitType(struct) {
+  const fields = struct.fields.map(f => {
+    assert.equal(f.typeId, 'string');
+    assert.ok(['optional', 'required'].includes(f.required));
+    const mark = f.required === 'optional' ? '?' : '';
+    return '  ' + f.name + mark + ': string;';
+  });
+  return ['export interface ' + struct.name + ' {', ...fields, '}'].join('\n');
 }
 ```
 
-对应的 `index.html` 很短。
+生成请求方法时，先从 `service` 里找到 `updateUser` 的参数类型，取出对应结构体的所有字段。标了 `api.path` 的拿去拼路径，标了 `api.body` 的用来生成请求体。下面是[生成的 client.ts](https://github.com/zhouhua/blog/blob/main/public/examples/thrift-profile/client.ts)，省略了响应类型。
 
-```html
-<!DOCTYPE html>
-<html>
-  <head>
-    <title>Platform API</title>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-  </head>
-  <body>
-    <script id="api-reference" data-url="./openapi.json"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
-  </body>
-</html>
+```ts
+export interface UpdateUserRequest {
+  id: string;
+  nickname: string;
+  avatar?: string;
+}
+
+export function updateUser(input: UpdateUserRequest) {
+  return {
+    method: "PUT",
+    path: "/user/" + encodeURIComponent(input.id),
+    body: {
+      "nickname": input.nickname,
+      "avatar": input.avatar,
+    },
+  };
+}
 ```
 
-当时选 Scalar，个人感觉打开和试调都挺方便，换成 Swagger UI，前面的脚本也不用改。要注意，页面上的菜单没有放某个内部接口，不代表别人读不到 JSON 里的定义。要分开提供内外两份文档的话，生成时就得把不该公开的接口和类型一起分出去。
+头像没传，`input.avatar` 就是 `undefined`。把 `body` 交给 `JSON.stringify`，这个字段会被省略。传的是空字符串，序列化以后还会有 `"avatar":""`。表格里前两条请求的区别就在这儿。
 
-## 忘了生成怎么办
+为了能把请求保存下来反复测试，示例函数到这里就返回了。项目里生成的方法还会调用各端共用的 `HttpClient`，登录凭证、超时和错误处理都在请求封装里做。这些事情跟头像选填还是必填没什么关系，用不着每个接口都生成一遍。
 
-```text
-开发者改 user.thrift
-        │
-        ▼
-thrift:generate
-  ├─ TS types / client
-  └─ Go router_gen + model
-        │
-        ▼
-generate:openapi → openapi.json
-        │
-        ├─ 前端：装 client，业务页调用
-        └─ 后端：补 Handler，BindAndValidate
-        │
-        ▼
-提交（生成物进库）→ CI 再生成并 diff
+### 返回值的类型从哪儿来
+
+假如所有接口都返回 `code`、`message` 和 `data`，很容易想到给它们共用一个 `Result`。不过，假如 IDL 里只写了 `Result updateUser(...)`，生成器怎么知道这个方法的 `data` 里装的是什么？
+
+可以给每个方法定义具体的返回结构。比如保留公共的状态码和提示，再把 `data` 的类型写清楚。
+
+```thrift
+struct UpdateUserResult {
+  1: required i32 code
+  2: required string message
+  3: optional UpdateUserResponse data
+}
 ```
 
-到这里还有个漏洞。以前改了后端可能忘记改文档，现在改了 IDL 也可能忘记重新生成。我们选择把生成的文件一起提交，方便看这次改动影响到了哪些接口，所以在 CI 里要把生成命令重新跑一遍。
+这样前端判断过 `data` 存在以后，就可以直接访问 `data.nickname`。如果还要在每个调用处补一句 `as UpdateUserResponse`，接口定义里少掉的那份信息，最后又得由写页面的人自己填回去。
+
+有些类型即使写得很明确，两端也不一定能直接对应。比如 Thrift 的 `i64`，Go 可以用 `int64`，JavaScript 的 `number` 却没法精确表示所有 64 位整数。示例里的 id 直接约定为字符串。如果先把一个大整数当 JSON 数字解析，等前端拿到了再转成字符串，精度可能早就丢了。
+
+## 生成 Go 代码
+
+后端用 Hertz 的命令行工具 `hz`。在一个空目录里放好 `profile.thrift`，执行下面这条命令。
 
 ```bash
-pnpm run thrift:generate
-pnpm run generate:openapi
+hz new -idl profile.thrift -module example.com/profile
+```
+
+这次主要看它生成的三个文件。
+
+| 文件 | 内容 |
+| --- | --- |
+| `biz/model/profile/profile.go` | 请求和响应的结构体、字段标签 |
+| `biz/router/profile/profile.go` | 路由和对应的处理函数 |
+| `biz/handler/profile/user_service.go` | 参数绑定、错误处理和留给开发者填写的业务逻辑 |
+
+先看选填版本生成的请求结构体。为了方便对照，下面只保留路径和 JSON 相关的标签。
+
+```go
+type UpdateUserRequest struct {
+    ID       string  `json:"id,required" path:"id,required"`
+    Nickname string  `json:"nickname,required"`
+    Avatar   *string `json:"avatar,omitempty"`
+}
+```
+
+改成必填以后，头像字段有两处变化。
+
+```diff
+- Avatar *string `json:"avatar,omitempty"`
++ Avatar string  `json:"avatar,required"`
+```
+
+看第一处，指针变成了字符串。原来不传头像，`Avatar` 是 `nil`。明确传了空字符串，`Avatar` 指向一个空字符串。改成 `string` 以后，单看这个字段的零值，已经分不清这两种情况了。
+
+那么开头那两条请求，怎么还会一条返回 400，另一条返回 200 呢？这就得看第二处，标签里多了个 `required`。
+
+生成的路由把 `PUT /user/:id` 交给 `UpdateUser` 处理。下面是 handler 开头的几行。
+
+```go
+var req profile.UpdateUserRequest
+err := c.BindAndValidate(&req)
+if err != nil {
+    c.String(consts.StatusBadRequest, err.Error())
+    return
+}
+```
+
+在这次测试用的 Hertz 版本里，`BindAndValidate` 会根据标签检查 JSON 里有没有这个字段。第一条请求缺了 `avatar`，返回了下面这条错误。
+
+```text
+'avatar' field is a 'required' parameter, but the request body does not have this parameter 'avatar'
+```
+
+第二条请求里有这个字段，值是空字符串，类型也对，所以能通过。要是产品约定传空字符串表示删除头像，这样处理可能正合适。要是要求必须提供一个有效的图片地址，那还得另外校验。
+
+这里很容易把两件事弄混。给 Go 结构体加上 `json:"avatar,required"`，直接交给标准库的 `encoding/json` 去解码，漏传字段也不会因此报错。上面的 400 是 Hertz [绑定和校验](https://www.cloudwego.io/zh/docs/hertz/tutorials/basic-feature/binding-and-validate/)这一步返回的。
+
+## 把两端接起来测一次
+
+如果前端测试里手写一份期望的 JSON，后端测试里再手写一份请求，很可能又回到开头的情况，两边各测各的，都能通过。
+
+这次我让 [call.ts](https://github.com/zhouhua/blog/blob/main/public/examples/thrift-profile/call.ts) 调用选填版本的客户端，把三次调用产生的路径、HTTP 方法和请求体序列化到同一个文件里。两版 Go 测试读取的都是这个文件，再用 Hertz 的 `ut.PerformRequest` 把请求交给生成的路由，不需要启动一个监听端口的服务。
+
+```go
+resp := ut.PerformRequest(h.Engine, r.Method, r.Path,
+    &ut.Body{Body: strings.NewReader(string(r.Body)), Len: len(r.Body)},
+    ut.Header{Key: "Content-Type", Value: "application/json"})
+```
+
+[测试代码](https://github.com/zhouhua/blog/blob/main/public/examples/thrift-profile/binding_test.go)里还单独检查了几个值。请求的路径应该是 `/user/42`，JSON 里不应该再有 `id`，绑定以后 `req.ID` 应该等于 `"42"`。只断言返回 200，哪怕 id 是从请求体里多传的那一份读出来的，也有可能发现不了。
+
+可以在[示例目录](https://github.com/zhouhua/blog/tree/main/public/examples/thrift-profile)里运行 `sh verify.sh`。脚本会在临时目录分别生成两版代码，检查原来的前端调用能否通过编译，再用旧请求测试两版服务端。看到一次 `TS2345` 和一次 400，恰好是这个测试期望的结果。
+
+## 哪些文件可以重新生成
+
+项目里我们把生成的类型、请求方法和路由跟接口定义一起提交。这样评审时改动很直观。这次只改了头像的必填属性，前端少了一个问号，Go 少了一个星号，字段标签也变了。路由没变，响应类型没变，跟这个接口无关的文件就更不应该变了。
+
+handler 得另外处理。第一次可以让工具生成一个空实现，补上业务逻辑以后，下次改字段就不能再拿空实现去覆盖它。项目里还有一部分脚本负责生成 OpenAPI 文档，文档能写到多细，取决于脚本把哪些注解和字段翻译了过去。文档里的参数有误，得回头查 IDL 和生成器，直接改生成的文件，下次又会被覆盖。
+
+既然生成结果进了 Git，CI 就可以在干净的工作目录里再生成一遍，检查有没有漏交的改动。下面的 `generate` 代表项目里统一的生成命令。
+
+```bash
+set -e
+pnpm run generate
 if [ -n "$(git status --porcelain)" ]; then
+  git status --short
   git diff
   exit 1
 fi
 ```
 
-这样漏交了文件，或者有人嫌麻烦，直接在生成的 TypeScript 里改了一个字段，下次生成后工作目录都会有变化。至于删掉一个老字段会不会影响已经装在用户手机上的 App，重新生成也帮不上忙。新增字段尽量做成可选，确实不兼容的改动就得考虑另开一个版本。
+这里我会多看一眼 `git status`。新加了一个接口，生成器可能新建一个文件，忘了提交，光看 `git diff` 反倒什么都看不出来。要让这项检查好用，还得固定工具版本、稳定输出顺序，文件头里也别每次都写一个新的生成时间。
 
-我们在 CI 里做的事情跟本地是一样的。下面只列出跟生成有关的步骤，前面要先准备好 Node、pnpm、Go 和相应的生成工具，版本也要跟本地一致。
+回到头像这个例子，`avatar` 是不是必填，只应该在一处决定。TypeScript 里的问号、Go 里的指针和字段标签，都是从这个决定推出来的。至于把选填改成必填以后，已经发出去的客户端还能不能用，开头那条只改昵称的请求，比两边重新编译一次更能说明问题。
 
-```yaml
-# .github/workflows/ci.yml（示意）
-name: CI
-on: [push, pull_request]
-
-jobs:
-  verify-thrift:
-    runs-on: ubuntu-latest
-    steps:
-      # 省略 checkout、工具安装和依赖准备
-      - name: Generate code from Thrift
-        run: pnpm run thrift:generate
-
-      - name: Generate OpenAPI
-        run: pnpm run generate:openapi
-
-      - name: Check for uncommitted changes
-        run: |
-          if [[ -n $(git status --porcelain) ]]; then
-            echo "Generated code is out of sync!"
-            git diff
-            exit 1
-          fi
-```
-
-本地也可以在 Git hook 里先跑一遍。要是脚本每次都往文件头写一个新的生成时间，或者遍历 map 的次序不固定，明明没人动过 IDL，CI 也会报错。先在同一个目录下连续跑两次，第二次应该一个字都不变。
-
-也可以干脆不提交生成的文件，在构建前统一生成。我们愿意多看一点 diff，换来打开一个 PR 就能看到前端的调用、后端路由和接口文档分别会怎么变。
-
-## 省了多少时间
-
-我们当时统计过一段时间，原来每个月因为类型不一致碰到的联调问题大概有五到八个，后来基本上没有了。一个新接口，从定义到两端能调通，原来要三四十分钟，后来大概十到十五分钟。这里没算实现业务本身的时间，也只是我们团队那段时间的情况。
-
-这里的十到十五分钟，包括改 IDL、跑生成脚本和把接口挂通。以前文档有时比代码晚一到三天，现在文档跟生成文件在同一个提交里。它能及时反映的是写在 IDL 里的约定。某个 handler 实际多返回了一个字段，或者额外限制了头像地址的长度，如果定义里没写，指望这套脚本自己发现就不现实了。
-
-回到开头加头像的例子，省下来的那几分钟，我觉得倒是次要的。假如明天把头像从选填改成必填，重新生成以后，刚才那段只改昵称的代码就编译不过去了。以前得靠我自己想起来，还有这么一个地方调用过这个接口。
-
-当然，这个方便也有代价。上面为了描述一个 PUT 请求加了好几个注解，每多一种写法，前后端和文档的生成脚本都得认识它。要是后端原先没有在用 Thrift，光为了这两个 HTTP 接口，我大概不会从头写这么一套东西。
+后来在其他项目里，我[改用 OpenAPI 定义 HTTP 接口](/2026/openapi-contract-center)。换了接口定义的写法，前后端共用同一份定义这件事一直没变。
