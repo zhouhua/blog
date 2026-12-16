@@ -9,7 +9,8 @@ tags:
   - 多线程
   - 性能
 id: 297
-hero: ./thread.jpg
+hero: ./thread-photo.jpg
+heroCopyright: Photo by Bruno Passos on <a href="https://www.shopify.com/stock-photos/photos/urban-rail-yard">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-03-16 15:29:53

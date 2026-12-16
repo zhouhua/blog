@@ -6,7 +6,8 @@ tags:
   - 水平居中
 id: 20
 category: 技术
-hero: ./center.jpg
+hero: ./center-photo.jpg
+heroCopyright: Photo by Holger Grünwald on <a href="https://www.shopify.com/stock-photos/photos/contrasted-architecture-with-wood-and-steel">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 date: 2013-07-01 22:12:31
 math: true
 type: post

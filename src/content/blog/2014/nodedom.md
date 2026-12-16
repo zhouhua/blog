@@ -6,7 +6,8 @@ tags:
   - jsdom
   - Node.js
 category: 技术
-hero: ./nodedom.jpg
+hero: ./nodedom-photo.jpg
+heroCopyright: Photo by Ryan Bruce on <a href="https://www.shopify.com/stock-photos/photos/angled-tree-branches-and-green-leaves">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2014-03-05 22:32:36
 ---

@@ -5,7 +5,8 @@ tags:
   - 混沌理论
   - logistic
 category: 技术
-hero: ./rabbit.jpg
+hero: ./rabbit-photo.jpg
+heroCopyright: Photo by Shopify Photos on <a href="https://www.shopify.com/stock-photos/photos/jack-rabbits">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2017-07-30 10:00:00
 featured: true

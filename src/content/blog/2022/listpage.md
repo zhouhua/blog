@@ -5,7 +5,8 @@ tags:
   - 产品思维
 category: 产品
 type: post
-hero: ./listpage.jpg
+hero: ./listpage-photo.jpg
+heroCopyright: Photo by Sarah Pflug on <a href="https://www.shopify.com/stock-photos/photos/reading-web-design-blog-hackernoon-on-phone">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 date: 2022-08-12 10:00:00
 
 ---

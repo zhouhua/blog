@@ -7,7 +7,8 @@ tags:
   - 色彩
   - 透明
 id: 309
-hero: ./color.jpg
+hero: ./color-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/yellow-and-purple-ink-with-green">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-03-23 17:05:23

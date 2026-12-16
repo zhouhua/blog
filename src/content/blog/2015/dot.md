@@ -6,7 +6,8 @@ tags:
   - 多行模式
   - 正则表达式
 id: 426
-hero: ./dot.jpg
+hero: ./dot-photo.jpg
+heroCopyright: Photo by Brodie on <a href="https://www.shopify.com/stock-photos/photos/red-moon-and-stars">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-05-07 23:57:29

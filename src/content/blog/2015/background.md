@@ -7,7 +7,8 @@ tags:
   - CSS
   - css3
 category: 技术
-hero: ./background.jpg
+hero: ./background-photo.jpg
+heroCopyright: Photo by Cristina Gottardi on <a href="https://www.shopify.com/stock-photos/photos/brick-castle-framed-in-an-archway">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2015-03-03 11:46:54
 ---

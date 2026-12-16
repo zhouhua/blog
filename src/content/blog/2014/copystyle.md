@@ -7,7 +7,8 @@ tags:
   - Javascript
   - 前端开发
 category: 技术
-hero: ./copystyle.jpg
+hero: ./copystyle-photo.jpg
+heroCopyright: Photo by Sarah Pflug on <a href="https://www.shopify.com/stock-photos/photos/clean-brushes-on-pained-paper">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2014-08-20 22:49:26
 ---

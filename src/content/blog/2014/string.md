@@ -9,7 +9,8 @@ tags:
   - 性能
   - 算法
 category: 技术
-hero: ./string.jpg
+hero: ./string-photo.jpg
+heroCopyright: Photo by Shopify Photos on <a href="https://www.shopify.com/stock-photos/photos/spelling-game-letter-tiles-in-hand">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2014-12-16 22:26:51
 ---

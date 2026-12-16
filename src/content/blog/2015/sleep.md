@@ -7,7 +7,8 @@ tags:
   - Javascript
   - Node.js
 id: 264
-hero: ./sleep.jpg
+hero: ./sleep-photo.jpg
+heroCopyright: Photo by Samantha Hurley on <a href="https://www.shopify.com/stock-photos/photos/lounging-brown-and-white-tabby-cat">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-03-04 15:34:22

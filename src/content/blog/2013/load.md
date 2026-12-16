@@ -9,7 +9,8 @@ tags:
   - HTTP
   - 并发
 category: 技术
-hero: ./load.jpg
+hero: ./load-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/light-trails-of-streetcar">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2013-07-27 22:20:13
 featured: true

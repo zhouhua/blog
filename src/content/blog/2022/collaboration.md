@@ -10,7 +10,8 @@ tags:
   - 软件
 category: 产品
 type: post
-hero: ./collaboration.jpg
+hero: ./collaboration-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/team-brainstorm-meeting-in-bright-sunny-office">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 date: 2022-09-16 10:00:00
 
 ---

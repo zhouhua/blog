@@ -5,7 +5,8 @@ tags:
   - input
   - javascript
 category: 技术
-hero: ./input.jpg
+hero: ./input-photo.jpg
+heroCopyright: Photo by Shopify Partners on <a href="https://www.shopify.com/stock-photos/photos/calculating-bills">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2017-11-01 10:00:00
 ---

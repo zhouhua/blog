@@ -8,7 +8,8 @@ tags:
   - 动画
   - 缓动函数
 id: 270
-hero: ./easing.jpg
+hero: ./easing-photo.jpg
+heroCopyright: Photo by Mitul Shah on <a href="https://www.shopify.com/stock-photos/photos/winding-road-on-california-coast">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-03-10 16:31:50

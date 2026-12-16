@@ -13,7 +13,8 @@ tags:
   - 算法
   - 选择排序
 category: 技术
-hero: ./quicksort.jpg
+hero: ./quicksort-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/tightly-lined-pencils-and-shavings">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 featured: true
 date: 2015-06-18 12:08:03

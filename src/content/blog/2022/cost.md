@@ -10,7 +10,8 @@ tags:
   - 认知偏误
   - 思维方式
 category: 其他
-hero: ./cost.jpg
+hero: ./cost-photo.jpg
+heroCopyright: Photo by Tomáš Hustoles on <a href="https://www.shopify.com/stock-photos/photos/empty-and-enclosed-highway-at-night">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 date: 2022-05-12 10:00:00
 
 ---

@@ -7,7 +7,8 @@ tags:
   - 性能优化
   - 递归
 id: 532
-hero: ./optimizequicksort.jpg
+hero: ./optimizequicksort-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/steep-stairs-on-tower">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 featured: true

@@ -9,7 +9,8 @@ tags:
   - 阴影
   - 颜色
 id: 323
-hero: ./shadow.jpg
+hero: ./shadow-photo.jpg
+heroCopyright: Photo by Shopify Photos on <a href="https://www.shopify.com/stock-photos/photos/angled-shadows-on-ground">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-03-24 18:12:43

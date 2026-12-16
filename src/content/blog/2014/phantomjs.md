@@ -8,7 +8,8 @@ tags:
   - 多线程
   - 无头测试
 category: 技术
-hero: ./phantomjs.jpg
+hero: ./phantomjs-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/building-through-the-fog">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2014-03-19 22:47:40
 ---

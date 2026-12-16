@@ -6,7 +6,8 @@ tags:
   - typescript
   - 工具库
 category: 技术
-hero: ./es-toolkit.jpg
+hero: ./es-toolkit-photo.jpg
+heroCopyright: Photo by cogdogblog on <a href="https://commons.wikimedia.org/wiki/File:Beautiful_Simple_Singing_Toolbox_(5516868634).jpg">Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by/2.0">CC BY 2.0</a> · 已裁切
 type: post
 featured: true
 date: 2026-03-20 10:00:00

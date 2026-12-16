@@ -6,7 +6,8 @@ tags:
   - Javascript
   - 一元操作符
 id: 22
-hero: ./unaryoperator.jpg
+hero: ./unaryoperator-photo.jpg
+heroCopyright: Photo by Samantha Hurley on <a href="https://www.shopify.com/stock-photos/photos/a-woman-stands-at-the-back-of-a-massive-white-clock-face">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2013-07-09 22:16:49

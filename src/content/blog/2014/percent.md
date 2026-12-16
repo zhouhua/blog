@@ -6,7 +6,8 @@ tags:
   - margin
   - padding
 id: 217
-hero: ./percent.jpg
+hero: ./percent-photo.jpg
+heroCopyright: Photo by Shopify Partners on <a href="https://www.shopify.com/stock-photos/photos/man-measures-wood">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2014-12-23 23:30:53

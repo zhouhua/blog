@@ -7,7 +7,8 @@ tags:
   - 指标
 type: post
 category: 思维方式
-hero: ./indicators.jpg
+hero: ./indicators-photo.jpg
+heroCopyright: Photo by Jønne Rantzau on <a href="https://www.shopify.com/stock-photos/photos/inner-bullseye-on-a-dart-board">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 date: 2022-05-17 10:00:00
 
 ---

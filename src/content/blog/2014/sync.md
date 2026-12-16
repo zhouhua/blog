@@ -9,7 +9,8 @@ tags:
   - 并发
   - 异步
 category: 技术
-hero: ./sync.jpg
+hero: ./sync-photo.jpg
+heroCopyright: Photo by Shopify Photos on <a href="https://www.shopify.com/stock-photos/photos/red-traffic-light-street-sign">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2014-03-18 22:45:57
 ---

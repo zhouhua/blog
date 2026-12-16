@@ -6,7 +6,8 @@ tags:
   - skill
   - 工作流
 category: 技术
-hero: ./superpowers-cover-v2.png
+hero: ./superpowers-photo.jpg
+heroCopyright: Photo by Sarah Pflug on <a href="https://www.shopify.com/stock-photos/photos/drawing-website-mockups-on-whiteboard">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 type: post
 date: 2026-09-19 00:30:00
 ---

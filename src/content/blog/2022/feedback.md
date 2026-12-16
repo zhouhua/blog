@@ -7,7 +7,8 @@ tags:
   - 产品思维
 category: 产品
 type: post
-hero: ./feedback.jpg
+hero: ./feedback-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/a-young-couple-chat-over-coffee">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 featured: true
 date: 2022-05-07 10:00:00
 

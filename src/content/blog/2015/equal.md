@@ -4,7 +4,8 @@ description: 自古js多奇葩，语言层面上有许多坑，入坑多了也�
 tags:
   - Javascript
 id: 430
-hero: ./equal.jpg
+hero: ./equal-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/twin-doors">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-05-08 20:12:30

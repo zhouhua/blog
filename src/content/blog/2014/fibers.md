@@ -8,7 +8,8 @@ tags:
   - 多线程
   - 纤程
 id: 46
-hero: ./fibers.jpg
+hero: ./fibers-photo.jpg
+heroCopyright: Photo by Jose Silva on <a href="https://www.shopify.com/stock-photos/photos/different-colored-yarn-twists">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2014-03-13 22:38:40

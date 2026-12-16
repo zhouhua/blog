@@ -8,7 +8,8 @@ tags:
   - Javascript
   - 椭圆
 id: 202
-hero: ./canvassize.jpg
+hero: ./canvassize-photo.jpg
+heroCopyright: Photo by Matthew Henry on <a href="https://www.shopify.com/stock-photos/photos/young-woman-painting">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2014-12-23 22:56:06

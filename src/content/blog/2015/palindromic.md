@@ -5,7 +5,8 @@ tags:
   - Javascript
   - 正则
 id: 352
-hero: ./palindromic.jpg
+hero: ./palindromic-photo.jpg
+heroCopyright: Photo by Ryan Bruce on <a href="https://www.shopify.com/stock-photos/photos/prefect-reflection-of-mountain-in-water">Burst</a> · <a href="https://www.shopify.com/stock-photos/legal/terms">使用条款</a>
 category: 技术
 type: post
 date: 2015-03-26 15:14:04

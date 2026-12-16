@@ -6,7 +6,8 @@ tags:
   - 西塘
 category: 旅行
 type: post
-hero: ./xitang.jpg
+hero: ./xitang-photo.jpg
+heroCopyright: Photo by 薄兰安 on <a href="https://commons.wikimedia.org/wiki/File:%E5%8F%A4%E9%95%87%E6%8B%B1%E6%A1%A5_-_panoramio_(1).jpg">Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by/3.0">CC BY 3.0</a> · 已裁切
 date: 2022-08-13 10:00:00
 
 ---
