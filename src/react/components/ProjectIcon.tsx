@@ -24,6 +24,8 @@ function ProjectIcon({ logo, type }: { logo?: string | undefined; type: Type }) 
       <img
         alt=""
         className="mr-4 size-5 rounded-sm object-cover"
+        decoding="async"
+        loading="lazy"
         src={logo}
       />
     );

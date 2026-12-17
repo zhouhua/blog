@@ -8,11 +8,12 @@ import PageLayout from '@layouts/PageLayout.astro';
 import { getExcerpt, getImage, getReadInfo } from '@lib/html';
 import { cn } from '@lib/utils';
 import Comment from '@react/components/Comment';
-import TracingBeam from '@react/components/TracingBeam';
+import MobileTracingBeam from '@react/components/MobileTracingBeam';
 import styles from '@styles/article.module.css';
 import { Picture } from 'astro:assets';
 import { getCollection, getEntry, render } from 'astro:content';
 import { sampleSize } from 'es-toolkit/array';
+import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
 
 // Astro only detects a literal true or false. Leaving this non-literal keeps dev
 // on the server output, where Accept is readable, and production static output prerendered.
@@ -28,13 +29,12 @@ const posts = await getCollection('blog');
 const post = slug ? await getEntry({ collection: 'blog', id: slug }) : undefined;
 
 if (!post) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const next = sampleSize(posts.filter(item => item.id !== post.id), 2) as [CollectionEntry<'blog'>, CollectionEntry<'blog'>];
 const { Content } = await render(post);
-const entry = await getEntry({ collection: 'blog', id: post.id });
-const html = entry!.body!;
+const html = post.body ?? '';
 const { timeToRead, wordCount } = getReadInfo(html);
 const hero = await getImage(join('content/blog/', dirname(post.id), post.data.hero));
 const excerpt = getExcerpt(html);
@@ -59,6 +59,7 @@ const ogImageType = hero?.format
 }
 </style>
 <PageLayout
+  hasMath={post.rendered?.html.includes('class="katex') ?? true}
   description={description}
   image={hero?.src}
   imageAlt={post.data.title}
@@ -77,11 +78,12 @@ const ogImageType = hero?.format
     <div class="flex flex-col items-center gap-2 relative">
       <Picture
         alt="hero"
+        priority
         class="hero relative z-10"
         formats={['webp', 'jpg']}
-        sizes={`(max-width: 480px) 360px, (max-width: 720px) 640px, (max-width: 1280px) 1000px, (max-width: 1600px) 1280px, ${hero.width}px`}
+        sizes={`(max-width: 1560px) 100vw, ${Math.min(1560, hero.width)}px`}
         src={hero}
-        widths={[360, 640, 1000, 1280, hero.width]}
+        widths={[360, 640, 800, 1000, 1280, 1560].filter(width => width < hero.width).concat(hero.width)}
       />
       {post.data.heroCopyright && (
         <div
@@ -91,7 +93,7 @@ const ogImageType = hero?.format
       )}
     </div>
   )}
-    <TracingBeam client:only="react" />
+    <MobileTracingBeam client:only="react" />
     <article class={cn(styles.ArticleBody)} id="ArticleContent">
       <Content />
     </article>

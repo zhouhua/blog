@@ -4,7 +4,7 @@ import logoImage from '@assets/image/logo.png';
 import Container from '@components/Container.astro';
 import ColorMode from '@react/components/ColorMode';
 import MobileMenu from '@react/components/MobileMenu';
-import { SearchButton } from '@react/components/Search';
+import SearchButton from '@react/components/Search/SearchButton';
 import { Image } from 'astro:assets';
 import {
   Code,
@@ -36,15 +36,19 @@ import {
   <Container class="flex w-full items-center justify-between gap-4 sm:gap-6 lg:gap-8">
     <a href="/">
       <div class="logo-container relative">
-        <Image
-          alt="logo"
+        <img
+          alt=""
           class="svg-image absolute left-0 top-0 hidden size-20 opacity-100 dark:invert-100 sm:block"
-          src={logoSvg}
+          height="80"
+          src={logoSvg.src}
+          width="80"
         />
         <Image
           alt="logo"
           class="png-image size-6 object-contain opacity-100 sm:size-20"
+          loading="eager"
           src={logoImage}
+          width={160}
         />
       </div>
     </a>

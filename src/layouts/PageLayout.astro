@@ -2,11 +2,13 @@
 import Footer from '@components/Footer.astro';
 import Head from '@components/Head.astro';
 import Header from '@components/Header.astro';
-import 'katex/dist/katex.css';
+import { fade } from 'astro:transitions';
+import katexStyles from 'katex/dist/katex.css?url';
 
 type Props = {
   title: string;
   description: string;
+  hasMath?: boolean;
   image?: string | undefined;
   imageAlt?: string | undefined;
   imageWidth?: number | undefined;
@@ -20,6 +22,7 @@ type Props = {
 
 const {
   description,
+  hasMath,
   image,
   imageAlt,
   imageHeight,
@@ -49,6 +52,7 @@ const {
       publishedTime={publishedTime}
       title={title}
     />
+    {hasMath && <link href={katexStyles} rel="stylesheet" />}
   </head>
   <body class="colorModeTransition relative h-screen overflow-y-auto scrollbar-both-edges bg-bg">
     <div class="bg-bg text-foreground" data-vaul-drawer-wrapper>
@@ -59,7 +63,7 @@ const {
         跳到正文
       </a>
       <Header />
-      <main id="main" transition:animate="slide">
+      <main id="main" transition:animate={fade({ duration: '140ms' })}>
         <slot />
       </main>
       <Footer />
@@ -68,9 +72,7 @@ const {
 </html>
 
 <script>
-import mediumZoom from 'medium-zoom/dist/pure';
 import { annotate } from 'rough-notation';
-import 'medium-zoom/dist/style.css';
 
 function annotateOnce(
   el: HTMLElement,
@@ -82,7 +84,29 @@ function annotateOnce(
   annotate(el, options).show();
 }
 
-async function initPageEffect() {
+let diagramId = 0;
+
+async function renderDiagram(pre: Element) {
+  try {
+    const { default: mermaid } = await import('mermaid');
+    if (!pre.isConnected)
+      return;
+    mermaid.initialize({ startOnLoad: false, suppressErrorRendering: true });
+    const code = pre.querySelector('code')?.textContent ?? '';
+    const { svg } = await mermaid.render(`mermaid-${diagramId++}`, code);
+    if (!pre.isConnected)
+      return;
+    const container = pre.closest('figure') ?? pre;
+    container.insertAdjacentHTML('afterend', `<p>${svg}</p>`);
+    container.classList.add('hidden');
+  }
+  catch {
+    // Keep the original, copyable source if the chunk or diagram fails.
+    pre.setAttribute('aria-label', '图表加载失败，显示源码');
+  }
+}
+
+function initPageEffect() {
   const callouts = document.querySelectorAll<HTMLDivElement>('article .callout');
   callouts.forEach(callout =>
     annotateOnce(callout, {
@@ -119,21 +143,30 @@ async function initPageEffect() {
     }
   });
   const images = document.querySelectorAll<HTMLImageElement>('article p > img:not(.zoomed)');
-  images.forEach(img => img.classList.add('zoomed'));
-  mediumZoom(images, {
-    background: 'color-mix(in oklch, var(--color-bg) 50%, transparent)',
-  });
-
-  const mermaidElements = document.querySelectorAll<HTMLDivElement>('[data-language=mermaid]:not(.hidden)');
-  if (mermaidElements.length > 0) {
-    const { default: mermaid } = await import('mermaid');
-    mermaid.initialize({ startOnLoad: false });
-    mermaidElements.forEach(async (item, i) => {
-      const code = item.textContent!;
-      const { svg } = await mermaid.render(`mermaid${i}`, code);
-      item.classList.add('hidden');
-      item.insertAdjacentHTML('afterend', `<p>${svg}</p>`);
+  if (images.length) {
+    import('medium-zoom').then(({ default: mediumZoom }) => {
+      if (!images[0]?.isConnected)
+        return;
+      images.forEach(img => img.classList.add('zoomed'));
+      const zoom = mediumZoom(images, {
+        background: 'color-mix(in oklch, var(--color-bg) 50%, transparent)',
+      });
+      document.addEventListener('astro:before-swap', () => zoom.detach(), { once: true });
     });
+  }
+
+  const diagrams = document.querySelectorAll('article pre[data-language="mermaid"]');
+  if (diagrams.length) {
+    const observer = new IntersectionObserver((entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (isIntersecting) {
+          observer.unobserve(target);
+          renderDiagram(target);
+        }
+      }
+    }, { rootMargin: '500px' });
+    diagrams.forEach(diagram => observer.observe(diagram));
+    document.addEventListener('astro:before-swap', () => observer.disconnect(), { once: true });
   }
 
   // Copy buttons for code blocks
@@ -170,13 +203,13 @@ async function initPageEffect() {
 
   // Collapse code blocks that run well past a preview.
   const collapseLimit = 320;
-  document.querySelectorAll<HTMLElement>('article [data-rehype-pretty-code-figure]').forEach((figure) => {
-    if (figure.querySelector('.code-collapse-btn'))
-      return;
-    const pre = figure.querySelector<HTMLElement>('pre[data-language]');
-    if (!pre || pre.dataset.language === 'mermaid' || pre.scrollHeight <= collapseLimit + 48)
-      return;
-
+  const blocks = document.querySelectorAll<HTMLElement>(
+    'article [data-rehype-pretty-code-figure]:not(.is-collapsible) pre[data-language]:not([data-language="mermaid"])',
+  );
+  // Measure all code blocks before changing any heights.
+  const longBlocks = Array.from(blocks).filter(pre => pre.scrollHeight > collapseLimit + 48);
+  longBlocks.forEach((pre) => {
+    const figure = pre.closest('[data-rehype-pretty-code-figure]')!;
     figure.classList.add('is-collapsible', 'is-collapsed');
     const fade = document.createElement('div');
     fade.className = 'code-collapse-fade';

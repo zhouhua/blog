@@ -140,7 +140,7 @@ function ProjectList() {
           width: 100%;
         }
         .proj-desc {
-          font-family: var(--font-serif);
+          font-family: var(--font-sans);
           font-size: 0.82rem;
           color: var(--color-gray);
           text-align: left;
@@ -170,7 +170,7 @@ function ProjectList() {
           border-bottom: 2px solid var(--color-bgRevert);
         }
         .group-zh {
-          font-family: var(--font-serif);
+          font-family: var(--font-sans);
           font-size: 1.1rem;
           font-weight: 600;
           color: var(--color-bgRevert);

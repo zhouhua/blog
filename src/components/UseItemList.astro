@@ -1,6 +1,7 @@
 ---
 import type { UseItem } from '@data/uses';
 import { cn } from '@lib/utils';
+import { Image } from 'astro:assets';
 
 interface Props {
   items: UseItem[];
@@ -50,13 +51,15 @@ function isExternal(href: string) {
               : item.name}
           </p>
           {item.note && (
-            <p class="mt-2 font-serif text-sm leading-6 text-muted-foreground">{item.note}</p>
+            <p class="mt-2 font-sans text-sm leading-6 text-muted-foreground">{item.note}</p>
           )}
       </div>
         {item.logo && (
-          <img
+          <Image
             alt=""
             class={cn('h-auto max-h-11 w-auto max-w-[46%] shrink-0 object-contain', item.pixelated && 'use-logo', item.invert && 'dark:invert')}
+            height={Math.min(88, item.logo.height)}
+            loading="lazy"
             src={item.logo}
           />
         )}

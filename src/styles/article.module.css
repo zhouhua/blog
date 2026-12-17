@@ -15,7 +15,7 @@
   :global(.fullImage) {
     @apply pointer-events-none relative mx-auto mb-[60px] mt-[25px] max-w-[100vw] sm:-mx-5 sm:w-screen;
     img {
-      @apply rounded-none;
+      @apply pointer-events-auto rounded-none;
     }
   }
 }

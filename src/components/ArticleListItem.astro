@@ -6,7 +6,6 @@ import { getExcerpt, getImage, getReadInfo } from '@lib/html';
 import { cn } from '@lib/utils';
 import HoverEffect from '@react/components/HoverEffect';
 import { Image } from 'astro:assets';
-import { getEntry } from 'astro:content';
 
 
 interface Props {
@@ -16,10 +15,10 @@ interface Props {
 }
 
 const { gridLayout, narrow, post } = Astro.props;
-const entry = await getEntry({ collection: 'blog', id: post.id });
 const hero = await getImage(join('content/blog/', dirname(post.id), post.data.hero));
-const excerpt = getExcerpt(entry!.rendered!.html!);
-const { timeToRead, wordCount } = getReadInfo(entry!.rendered!.html!);
+const html = post.rendered?.html ?? post.body ?? '';
+const excerpt = getExcerpt(html);
+const { timeToRead, wordCount } = getReadInfo(html);
 ---
 
 <style>
@@ -178,7 +177,7 @@ const { timeToRead, wordCount } = getReadInfo(entry!.rendered!.html!);
       <p
         class={cn(
           'limitToTwoLines',
-          'mb-2.5 px-5 font-serif text-base text-gray',
+          'mb-2.5 px-5 font-sans text-base text-gray',
           'colorModeTransition sm:mb-5 sm:max-w-full sm:px-0 sm:py-0',
         )}
       >

@@ -142,3 +142,28 @@ const resolvedJsonLd = jsonLd ?? (ogType === 'article'
 <ClientRouter />
 
 { process.env.NODE_ENV === 'production' && !Astro.url.pathname.startsWith('/resume') && <APM /> }
+
+<script>
+document.addEventListener('astro:before-preparation', (event) => {
+  const { loader, signal } = event;
+  event.loader = async () => {
+    const root = document.documentElement;
+    const timer = window.setTimeout(() => {
+      root.dataset.navigating = '';
+    }, 120);
+    function clear() {
+      window.clearTimeout(timer);
+      delete root.dataset.navigating;
+    }
+    signal.addEventListener('abort', clear, { once: true });
+    try {
+      await loader();
+    }
+    finally {
+      signal.removeEventListener('abort', clear);
+      if (!signal.aborted)
+        clear();
+    }
+  };
+});
+</script>

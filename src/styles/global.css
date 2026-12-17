@@ -1,4 +1,3 @@
-@import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
 @import 'tailwindcss';
 @import './design-tokens.css';
 @custom-variant dark (&:where(.dark, .dark *));
@@ -701,4 +700,31 @@ svg .label {
   padding: 0;
   display: block;
   line-height: 20px;
+}
+
+/* Only show feedback when the next document is still being prepared. */
+html[data-navigating]::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  z-index: 9999;
+  pointer-events: none;
+  background: var(--primary);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-navigating]::before {
+    animation: navigation-progress 2.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes navigation-progress {
+  from {
+    transform: scaleX(0.08);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
 }

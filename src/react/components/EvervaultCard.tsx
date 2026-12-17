@@ -1,6 +1,11 @@
-import { motion, useMotionTemplate, useMotionValue } from 'framer-motion';
+import type { MouseEvent } from 'react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
+
+function onMouseMove({ clientX, clientY, currentTarget }: MouseEvent<HTMLDivElement>) {
+  const { left, top } = currentTarget.getBoundingClientRect();
+  currentTarget.style.setProperty('--spot', `${clientX - left}px ${clientY - top}px`);
+}
 
 function EvervaultCard({
   className,
@@ -9,19 +14,7 @@ function EvervaultCard({
   text?: string;
   className?: string;
 }) {
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-
-  const [randomString, setRandomString] = useState(() => generateRandomString(1500));
-
-  function onMouseMove({ clientX, clientY, currentTarget }: any) {
-    const { left, top } = currentTarget.getBoundingClientRect();
-    mouseX.set(clientX - left);
-    mouseY.set(clientY - top);
-
-    const str = generateRandomString(1500);
-    setRandomString(str);
-  }
+  const [randomString] = useState(() => generateRandomString(1500));
 
   return (
     <div
@@ -34,11 +27,7 @@ function EvervaultCard({
         onMouseMove={onMouseMove}
         className="group rounded-2xl w-full relative overflow-hidden bg-transparent flex items-center justify-center h-full"
       >
-        <CardPattern
-          mouseX={mouseX}
-          mouseY={mouseY}
-          randomString={randomString}
-        />
+        <CardPattern randomString={randomString} />
         <div className="relative z-10 flex items-center justify-center">
           <div className="relative h-44 w-44 rounded-full flex items-center justify-center text-xl">
             <div className="absolute w-full h-full bg-white/[0.8] dark:bg-[oklch(0.12_0.01_300)]/[0.8] blur-sm rounded-full" />
@@ -50,25 +39,25 @@ function EvervaultCard({
   );
 }
 
-export function CardPattern({ mouseX, mouseY, randomString }: any) {
-  const maskImage = useMotionTemplate`radial-gradient(250px at ${mouseX}px ${mouseY}px, white, transparent)`;
+function CardPattern({ randomString }: { randomString: string }) {
+  const maskImage = 'radial-gradient(250px at var(--spot, 50% 50%), white, transparent)';
   const style = { maskImage, WebkitMaskImage: maskImage };
 
   return (
-    <div className="pointer-events-none">
+    <div aria-hidden="true" className="pointer-events-none motion-reduce:hidden">
       <div className="absolute inset-0 rounded-2xl [mask-image:linear-gradient(white,transparent)] group-hover:opacity-50" />
-      <motion.div
+      <div
         className="absolute inset-0 rounded-2xl bg-gradient-to-r from-[var(--color-accent)] to-[var(--color-secondary)] opacity-0 group-hover:opacity-100 backdrop-blur-xl transition duration-500"
         style={style}
       />
-      <motion.div
+      <div
         className="absolute inset-0 rounded-2xl opacity-0 mix-blend-overlay group-hover:opacity-100"
         style={style}
       >
         <p className="absolute inset-x-0 text-xs h-full break-words whitespace-pre-wrap text-white font-mono font-bold transition duration-500">
           {randomString}
         </p>
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -13,6 +13,10 @@ function logNegotiation(result: 'markdown' | 'not-acceptable', request: Request,
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  // Static output negotiates Accept in the Vercel middleware attached after build.
+  if (context.isPrerendered)
+    return next();
+
   const { pathname } = context.url;
   const markdownSource = pathname.endsWith('.md') ? pathname.slice(0, -3) : null;
   const isMarkdownArticle = markdownSource !== null && isArticlePath(markdownSource);

@@ -1,5 +1,6 @@
 // @ts-check
 import process from 'node:process';
+import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import node from '@astrojs/node';
 import react from '@astrojs/react';
@@ -82,37 +83,39 @@ export default defineConfig({
   devToolbar: { enabled: false },
   integrations,
   markdown: {
-    rehypePlugins: [
-      rehypeKatex,
-      [
-        rehypePrettyCode,
-        /** @type {import('rehype-pretty-code').Options} */
-        ({
-          defaultLang: 'plaintext',
-          getHighlighter: options => getSingletonHighlighter(options),
-          keepBackground: false,
-          langs: [
-            'html',
-            'javascript',
-            'js',
-            'typescript',
-            'tsx',
-            'jsx',
-            'css',
-            'json',
-            'bash',
-            'sh',
-            'cpp',
-            'plaintext',
-          ],
-          theme: {
-            dark: 'github-dark',
-            light: 'github-light',
-          },
-        }),
+    processor: unified({
+      rehypePlugins: [
+        rehypeKatex,
+        [
+          rehypePrettyCode,
+          /** @type {import('rehype-pretty-code').Options} */
+          ({
+            defaultLang: 'plaintext',
+            getHighlighter: options => getSingletonHighlighter(options),
+            keepBackground: false,
+            langs: [
+              'html',
+              'javascript',
+              'js',
+              'typescript',
+              'tsx',
+              'jsx',
+              'css',
+              'json',
+              'bash',
+              'sh',
+              'cpp',
+              'plaintext',
+            ],
+            theme: {
+              dark: 'github-dark',
+              light: 'github-light',
+            },
+          }),
+        ],
       ],
-    ],
-    remarkPlugins: [mediaCard, remarkMath, [remarkDescription, { name: 'excerpt' }]],
+      remarkPlugins: [mediaCard, remarkMath, [remarkDescription, { name: 'excerpt' }]],
+    }),
     syntaxHighlight: false,
   },
   output: isDev ? 'server' : 'static',

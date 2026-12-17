@@ -22,7 +22,7 @@ const data = allPosts.filter((post) => {
 });
 
 if (!tag || data.length === 0) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const pairs: [CollectionEntry<'blog'>, CollectionEntry<'blog'>][] = data.reduce(

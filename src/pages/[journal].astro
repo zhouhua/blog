@@ -8,6 +8,7 @@ import Comment from '@react/components/Comment';
 import styles from '@styles/article.module.css';
 import { getCollection, render } from 'astro:content';
 import dayjs from 'dayjs';
+import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
 
 export async function getStaticPaths() {
   const posts = await getCollection('journals');
@@ -21,7 +22,7 @@ const posts = await getCollection('journals');
 const post = posts.find(item => `journal${dayjs(item.data.date).format('YYYY-MM-DD')}` === journalSlug);
 
 if (!post) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const date = dayjs(post.data.date).format('YYYY-MM-DD');
@@ -43,7 +44,7 @@ const excerpt = getExcerpt(post.body || '');
   }
 }
 </style>
-<PageLayout description={excerpt} title={`随笔 🗓️ ${date}`}>
+<PageLayout hasMath={post.rendered?.html.includes('class="katex') ?? true} description={excerpt} title={`随笔 🗓️ ${date}`}>
   <ArticleTitle isJournal time={post.data.date} title={`随笔 🗓️ ${date}`}>
     {wordCount}个字 &bull; {timeToRead}分钟读完
   </ArticleTitle>
