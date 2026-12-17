@@ -1,9 +1,9 @@
 @reference './global.css';
 
 .ArticleBody {
-  padding: 120px 0 35px;
+  padding: 16px 0 35px;
   transition: background 0.2s linear;
-  @apply sm:px-5 sm:py-14;
+  @apply px-5 sm:py-14;
   @apply font-serif;
   @apply flex flex-col items-center justify-center;
 }

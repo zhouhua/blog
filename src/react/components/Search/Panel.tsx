@@ -21,8 +21,28 @@ const Panel: FC<{
     appKey,
   ), [appId, appKey]);
   const ref = useRef<HTMLDivElement>(null);
+  const maskRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   useClickAway(ref, hide);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const mask = maskRef.current;
+    if (!show || !viewport || !mask)
+      return;
+
+    // The keyboard can resize and pan the visual viewport without resizing the layout.
+    const syncViewport = () => {
+      mask.style.height = `${viewport.height}px`;
+      mask.style.top = `${viewport.offsetTop}px`;
+    };
+    syncViewport();
+    viewport.addEventListener('resize', syncViewport);
+    viewport.addEventListener('scroll', syncViewport);
+    return () => {
+      viewport.removeEventListener('resize', syncViewport);
+      viewport.removeEventListener('scroll', syncViewport);
+    };
+  }, [show]);
   useEffect(() => {
     const body = document.body;
     body.classList.toggle('no-scroll', show);
@@ -32,11 +52,14 @@ const Panel: FC<{
     <AnimatePresence>
       {show && (
         <motion.div
+          ref={maskRef}
+          role="dialog"
+          aria-label="搜索文章"
           animate={{ opacity: 1 }}
           className={cn(
             styles.mask,
-            'fixed left-0 top-0 z-50 h-screen w-screen min-w-[360px]  bg-primary/10 backdrop-blur',
-            'px-[10vw] py-[10vh] sm:px-[2vw] sm:py-[5vh] md:px-[5vw]',
+            'fixed left-0 top-0 z-50 h-dvh w-full bg-primary/10 backdrop-blur',
+            'p-3 sm:px-[2vw] sm:py-[5vh] md:px-[5vw]',
           )}
           transition={{ duration: reduceMotion ? 0 : 0.12 }}
           exit={{ opacity: 0 }}
@@ -44,7 +67,7 @@ const Panel: FC<{
         >
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className="mx-auto flex min-h-0 w-full max-w-2xl flex-col rounded-lg bg-card"
+            className="mx-auto flex max-h-full min-h-0 w-full max-w-2xl flex-col rounded-lg bg-card"
             exit={{ opacity: 0, y: reduceMotion ? 0 : -6 }}
             initial={{ opacity: 0, y: reduceMotion ? 0 : 10 }}
             transition={{ duration: reduceMotion ? 0 : 0.16, ease: 'easeOut' }}

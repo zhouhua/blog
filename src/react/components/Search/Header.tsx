@@ -48,14 +48,16 @@ const Header: FC<{ hide: () => void }> = ({ hide }) => {
           ? <Search className="size-4" />
           : <span className="loading loading-ring loading-xs" />}
       </div>
-      <form noValidate action="" className="flex max-w-full grow-2" onSubmit={onSubmit}>
+      <form noValidate action="" className="flex min-w-0 grow-2" onSubmit={onSubmit}>
         <input
           ref={inputRef}
           autoFocus
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
-          className="h-14 max-w-full grow-2 appearance-none bg-card px-2"
+          className="h-14 min-w-0 w-full appearance-none bg-card px-2 text-base"
+          enterKeyHint="search"
+          aria-label="搜索文章"
           maxLength={512}
           placeholder="搜索文章"
           spellCheck={false}
@@ -65,6 +67,7 @@ const Header: FC<{ hide: () => void }> = ({ hide }) => {
         />
       </form>
       <button
+        aria-label="关闭搜索"
         className="p-4 text-center opacity-60 hover:opacity-100"
         type="button"
         onClick={hide}

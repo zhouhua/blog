@@ -3,10 +3,11 @@ import useColorMode from '@react/hooks/useColorMode';
 const ColorMode: React.FC = () => {
   const [colorMode, setColorMode] = useColorMode();
   return (
-    <label className="daisy-swap daisy-swap-rotate size-10 p-1.5 opacity-50">
+    <label className="daisy-swap daisy-swap-rotate size-11 p-2 opacity-70 sm:size-10 sm:p-1.5 sm:opacity-50">
       {/* this hidden checkbox controls the state */}
       <input
         type="checkbox"
+        aria-label="深色模式"
         className="daisy-theme-controller"
         checked={colorMode === 'dark'}
         onChange={e => setColorMode(e.target.checked ? 'dark' : 'light')}

@@ -46,10 +46,10 @@ for (const item of items) {
           {Array.from(groups.entries(), ([year, entries]) => (
             <section>
               <h2 class="text-2xl font-semibold">{year}</h2>
-              <ul class="mt-4 flex flex-col gap-6">
+              <ul class="mt-2 flex flex-col gap-3 sm:mt-4 sm:gap-6">
                 {entries.map(entry => (
                   <li>
-                    <a class="text-sm text-zinc-500 hover:underline" href={entry.href}>{entry.dateString}</a>
+                    <a class="text-sm text-zinc-500 hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center" href={entry.href}>{entry.dateString}</a>
                     {entry.excerpt && (
                       <a class="mt-1 block leading-7" href={entry.href}>
                         {entry.excerpt}{entry.truncated ? '…' : ''}

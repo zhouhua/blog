@@ -69,8 +69,8 @@ const Footer: FC = () => {
   return (
     <footer
       className={cn(
-        'flex flex-row-reverse justify-between',
-        'border-bgAlt border-t-[1px] border-solid px-6 py-4',
+        'flex shrink-0 flex-row-reverse justify-between',
+        'border-bgAlt border-t-[1px] border-solid px-6 py-2 sm:py-4',
       )}
     >
       <PoweredBy

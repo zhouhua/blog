@@ -58,7 +58,7 @@ export const SearchButton: FC<{ appId: string; appKey: string }> = ({ appId, app
         type="button"
         className={cn(
           'colorModeTransition',
-          'flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 p-2 text-2xl opacity-50',
+          'flex size-11 sm:size-10 cursor-pointer items-center justify-center rounded-full border-0 p-2 text-2xl opacity-70 sm:opacity-50',
           'md:w-40 md:justify-between md:border md:border-solid md:border-gray md:px-3 md:text-sm md:text-gray md:opacity-100',
         )}
         onClick={open}

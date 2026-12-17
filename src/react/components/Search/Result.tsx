@@ -50,7 +50,7 @@ const Result: FC<{ hide: () => void }> = ({ hide }) => {
       return () => observer.disconnect();
     }
     return () => undefined;
-  }, [isLastPage, showMore]);
+  }, [isLastPage, showHits, showMore]);
 
   function addHistory(hit: Hit) {
     let { layout, slug, title } = hit;
@@ -144,9 +144,9 @@ const Result: FC<{ hide: () => void }> = ({ hide }) => {
   }, [items.length, selectIndex, setSelectIndex, query]);
 
   return (
-    <>
+    <div ref={rootRef} className="min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain wrap-anywhere">
       {showHits && (
-        <div ref={rootRef} className="overflow-y-overlay max-h-[60vh]">
+        <>
           <p className="px-6 pt-4 text-right text-[12px] text-secondary-foreground">
             搜索
             <span className="px-1 text-accent-foreground underline">{query}</span>
@@ -170,7 +170,7 @@ const Result: FC<{ hide: () => void }> = ({ hide }) => {
                 }}
                 className={cn(
                   styles.resultItem,
-                  'colorModeTransition relative mx-6 mt-2 items-center overflow-hidden rounded-lg bg-bg p-4 sm:mx-2.5',
+                  'colorModeTransition relative mx-2.5 mt-2 items-center overflow-hidden rounded-lg bg-bg p-3 sm:p-4',
                   { [styles.selected!]: index === selectIndex },
                 )}
                 onMouseEnter={() => setSelectIndex(index)}
@@ -186,7 +186,7 @@ const Result: FC<{ hide: () => void }> = ({ hide }) => {
                 </div>
                 {(hit.layout === 'post') && (
                   <a
-                    className="block cursor-pointer px-10 sm:px-8"
+                    className="block cursor-pointer px-8"
                     href={hit.slug as string}
                     onClick={once(() => addHistory(hit))}
                   >
@@ -206,7 +206,7 @@ const Result: FC<{ hide: () => void }> = ({ hide }) => {
                 {hit.layout === 'journal' && (
                   <div onClick={once(() => addHistory(hit))}>
                     <a
-                      className="block cursor-pointer px-10 sm:px-8"
+                      className="block cursor-pointer px-8"
                       href={hit.slug as string}
                     >
                       <h2
@@ -226,7 +226,7 @@ const Result: FC<{ hide: () => void }> = ({ hide }) => {
                 {hit.layout === 'tag' && (
                   <div onClick={once(() => addHistory(hit))}>
                     <a
-                      className="block cursor-pointer px-10 sm:px-8"
+                      className="block cursor-pointer px-8"
                       href={hit.slug as string}
                     >
                       <h2
@@ -247,11 +247,11 @@ const Result: FC<{ hide: () => void }> = ({ hide }) => {
             ))}
             <li ref={sentinelRef} aria-hidden="true" />
           </ul>
-        </div>
+        </>
       )}
       {noResult && <NoResult />}
       {showRecent && <Recent hide={hide} />}
-    </>
+    </div>
   );
 };
 

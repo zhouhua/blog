@@ -28,7 +28,7 @@ const SubgroupHeading = nested ? 'h4' : 'h3';
       <nav aria-label={`${group.title}的子分类`} class="mb-2 flex flex-wrap gap-x-4 gap-y-2">
         {group.subgroups.map(subgroup => (
           <a
-            class="text-sm text-muted-foreground underline-offset-4 hover:text-accent-foreground hover:underline"
+            class="max-sm:flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center text-sm text-muted-foreground underline-offset-4 hover:text-accent-foreground hover:underline"
             href={`#${subgroup.id}`}
           >
             {subgroup.title}

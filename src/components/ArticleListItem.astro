@@ -53,47 +53,36 @@ const { timeToRead, wordCount } = getReadInfo(html);
   }
 }
 .listItemRow {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  border-radius: 5px;
-  background-color: var(--color-card);
-  box-shadow: 0px 20px 40px rgba(0, 0, 0, 0.2);
-  border-bottom-right-radius: 5px;
-  border-bottom-left-radius: 5px;
-  margin-bottom: 50px;
-  transition:
-    background 0.25s var(--ease-in-out-quad),
-    color 0.25s var(--ease-in-out-quad);
   @media (width >= 40rem) {
+    display: grid;
+    align-items: center;
     grid-column-gap: 24px;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    background: transparent;
-    border-radius: 0;
-    box-shadow: none;
   }
   @media (width >= 64rem) {
     grid-column-gap: 96px;
     grid-template-columns: minmax(0, 1fr) 500px;
   }
 }
+.listItemRow,
 .listItemTile {
   position: relative;
-  border-radius: 5px;
-  background-color: var(--color-card);
-  margin-bottom: 40px;
-  box-shadow: 0px 20px 40px rgba(0, 0, 0, 0.2);
-  border-bottom-right-radius: 5px;
-  border-bottom-left-radius: 5px;
   transition:
     background 0.25s var(--ease-in-out-quad),
     color 0.25s var(--ease-in-out-quad);
-  @media (width >= 40rem) {
-    margin-bottom: 0;
-    background: transparent;
-    border-radius: 0;
-    box-shadow: none;
+  @media (width < 40rem) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 80px;
+    align-items: center;
+    gap: 16px;
+    padding-block: 16px;
+    border-bottom: 1px solid var(--color-border);
+    .ImageContainer {
+      order: 1;
+      height: 68px;
+      border-radius: 5px;
+      box-shadow: none;
+    }
   }
 }
 .ImageContainer {
@@ -117,11 +106,11 @@ const { timeToRead, wordCount } = getReadInfo(html);
       0 18px 36px -18px rgba(0, 0, 0, 0.33);
     border-top-right-radius: 0;
     border-top-left-radius: 0;
-  }
-  &.narrow {
-    box-shadow:
-      0 30px 60px -10px rgba(0, 0, 0, 0.22),
-      0 18px 36px -18px rgba(0, 0, 0, 0.25);
+    &.narrow {
+      box-shadow:
+        0 30px 60px -10px rgba(0, 0, 0, 0.22),
+        0 18px 36px -18px rgba(0, 0, 0, 0.25);
+    }
   }
 }
 .limitToTwoLines {
@@ -169,18 +158,18 @@ const { timeToRead, wordCount } = getReadInfo(html);
         fetchpriority={priority ? 'high' : 'low'}
         loading={priority ? 'eager' : 'lazy'}
         quality={76}
-        sizes="(max-width: 639px) calc(100vw - 40px), (max-width: 1023px) calc(50vw - 52px), 640px"
+        sizes="(max-width: 639px) 80px, (max-width: 1023px) calc(50vw - 52px), 640px"
         src={hero!}
         width={720}
-        widths={[360, 480, 640, 720, 1000]}
+        widths={[160, 240, 360, 480, 640, 720, 1000]}
       />
     </div>
-    <div class="flex h-full flex-col">
+    <div class="flex sm:h-full flex-col">
       <h2
         class={cn(
           'Title',
           'limitToTwoLines',
-          'mb-[10px] px-5 pt-[30px] text-[21px] sm:mb-[15px] sm:px-0 sm:pt-0 sm:text-2xl sm:leading-[1.45]',
+          'mb-2 text-lg wrap-anywhere sm:mb-[15px] sm:px-0 sm:pt-0 sm:text-2xl sm:leading-[1.45]',
         )}
       >
         {post.data.title}
@@ -188,14 +177,14 @@ const { timeToRead, wordCount } = getReadInfo(html);
       <p
         class={cn(
           'limitToTwoLines',
-          'mb-2.5 px-5 font-sans text-base text-gray',
+          'max-sm:hidden! font-sans text-base text-gray',
           'colorModeTransition sm:mb-5 sm:max-w-full sm:px-0 sm:py-0',
         )}
       >
         {excerpt}
       </p>
-      <div class="colorModeTransition mt-auto px-5 pb-[30px] text-base text-gray opacity-60 sm:max-w-full sm:px-0 sm:pb-0 sm:pt-0">
-        {dayjs(post.data.date).fromNow()} · {wordCount} 个字 ·{' '}
+      <div class="colorModeTransition mt-auto text-sm text-gray sm:text-base sm:opacity-60 sm:max-w-full sm:px-0 sm:pb-0 sm:pt-0">
+        {dayjs(post.data.date).fromNow()} · <span class="hidden sm:inline">{wordCount} 个字 · </span>
         {timeToRead} 分钟读完
       </div>
     </div>

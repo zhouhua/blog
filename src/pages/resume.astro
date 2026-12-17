@@ -583,45 +583,23 @@ const jsonLd = {
       overflow: hidden;
     }
 
-    :global(body:has(.resume-stage)) {
-      --resume-footer-h: calc(5.5rem + env(safe-area-inset-bottom, 0px));
-    }
-
     :global(body:has(.resume-stage) #footer) {
-      width: 100%;
-      margin: 0;
-      padding-bottom: env(safe-area-inset-bottom, 0px);
-      background: transparent;
-    }
-
-    :global(body:has(.resume-stage) #footer > div > div:first-child) {
-      display: none !important;
-    }
-
-    :global(body:has(.resume-stage) #footer > div > div:last-child) {
-      flex-direction: column !important;
-      align-items: center !important;
-      justify-content: center !important;
-      gap: 0.4rem !important;
-      height: auto;
-      margin: 0 !important;
-      padding: 0.55rem 0 0.45rem !important;
-      text-align: center;
+      display: none;
     }
 
     .resume-stage {
-      padding: 0.7rem 0 5.35rem;
+      padding: 0.7rem 0 calc(5.35rem + env(safe-area-inset-bottom, 0px));
     }
 
     .resume-toolbar {
       top: auto;
       right: 0;
-      bottom: var(--resume-footer-h);
+      bottom: 0;
       left: 0;
       flex-direction: row;
       align-items: center;
       width: auto;
-      padding: 0.4rem 0.7rem 0.35rem;
+      padding: 0.4rem 0.7rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
       border-top: 1px solid rgb(28 25 23 / 12%);
       background: rgb(255 252 248 / 96%);
       box-shadow: 0 -10px 28px rgb(40 32 48 / 10%);

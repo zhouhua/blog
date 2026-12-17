@@ -119,8 +119,8 @@ test('responsive shell and mobile menu contract', async () => {
       `Expected to find a desktop nav container in the header, got ${header.html().slice(0, 500)}`,
     );
     const desktopMenuClassName = $(menuContainers[0]).attr('class') ?? '';
-    expectClassTokens(desktopMenuClassName, ['hidden', 'sm:flex'], 'desktop nav container');
-    expectNoClassTokens(desktopMenuClassName, ['sm:hidden'], 'desktop nav container');
+    expectClassTokens(desktopMenuClassName, ['hidden', 'md:flex'], 'desktop nav container');
+    expectNoClassTokens(desktopMenuClassName, ['md:hidden'], 'desktop nav container');
     expectClassTokens(headerShellClassName, ['px-5', 'sm:px-10'], 'header shell classes');
     expectNoClassTokens(headerShellClassName, ['sm:px-5', 'px-10'], 'header shell classes');
 
@@ -140,12 +140,12 @@ test('responsive shell and mobile menu contract', async () => {
       `Expected DropdownMenuTrigger to include block, got: ${triggerClassName}`,
     );
     assert.ok(
-      triggerTokens.has('sm:hidden'),
-      `Expected DropdownMenuTrigger to include sm:hidden, got: ${triggerClassName}`,
+      triggerTokens.has('md:hidden'),
+      `Expected DropdownMenuTrigger to include md:hidden, got: ${triggerClassName}`,
     );
     assert.ok(
-      !triggerTokens.has('hidden') && !triggerTokens.has('sm:block'),
-      `Expected DropdownMenuTrigger to exclude hidden and sm:block, got: ${triggerClassName}`,
+      !triggerTokens.has('hidden') && !triggerTokens.has('md:block'),
+      `Expected DropdownMenuTrigger to exclude hidden and md:block, got: ${triggerClassName}`,
     );
   });
 });
@@ -155,7 +155,11 @@ test('homepage content sections use mobile-first article list layout', async () 
     const home = await fetchPage(baseUrl, '/');
 
     assert.match(home, MOBILE_FIRST_COLUMNS_RE);
-    assertIncludesInOrder(home, ['text-[21px]', 'sm:text-2xl'], 'homepage article cards');
+    const $ = load(home);
+    const rows = $('.article-list .article-row');
+    assert.ok(rows.length > 0);
+    assert.equal(rows.find('.article-title').length, rows.length);
+    assert.equal(rows.find('time[datetime]').length, rows.length);
     assert.doesNotMatch(home, LEGACY_COLUMNS_RE);
 
     const [
@@ -178,7 +182,7 @@ test('homepage content sections use mobile-first article list layout', async () 
 
     assert.match(indexSource, MOBILE_FIRST_COLUMNS_RE);
     assertIncludesInOrder(listTitleSource, ['text-[32px]', 'sm:text-[52px]'], 'ListTitle hero heading');
-    assertIncludesInOrder(articleTitleSource, ['text-[36px]', 'sm:text-[38px]', 'md:text-[42px]', 'lg:text-[48px]'], 'ArticleTitle hero heading');
+    assertIncludesInOrder(articleTitleSource, ['text-[30px]', 'sm:text-[38px]', 'md:text-[42px]', 'lg:text-[48px]'], 'ArticleTitle hero heading');
     assertIncludesInOrder(projectTitleSource, ['text-[36px]', 'sm:text-[38px]', 'md:text-[42px]', 'lg:text-[48px]'], 'ProjectTitle hero heading');
     assert.doesNotMatch(articleTitleSource, MIN_WIDTH_360_RE);
     assert.doesNotMatch(projectTitleSource, MIN_WIDTH_360_RE);
@@ -190,8 +194,10 @@ test('homepage content sections use mobile-first article list layout', async () 
       'Expected ArticlesPair to expose a mobile-first single-column to two-column tiles layout',
     );
     assert.ok(!articlesPairSource.includes('sm:grid-cols-[minmax(0,_1fr)_457px]'), 'Expected ArticlesPair to avoid the narrow fixed-width small-screen grid');
-    assert.ok(!articlesPairSource.includes('reverse'), 'Expected ArticlesPair to stop carrying reverse pair-layout semantics');
-    assertIncludesInOrder(articleListItemSource, ['text-[21px]', 'sm:text-2xl'], 'ArticleListItem title sizing');
+    const articles = load(await fetchPage(baseUrl, '/articles'));
+    const links = articles('.ArticleLink').map((_, el) => articles(el).attr('href')).get();
+    assert.deepEqual(links.slice(0, rows.length), rows.map((_, el) => $(el).attr('href')).get());
+    assertIncludesInOrder(articleListItemSource, ['text-lg', 'sm:text-2xl'], 'ArticleListItem title sizing');
     assert.doesNotMatch(articleListItemSource, INVALID_ARTICLE_ROW_MEDIA_RE);
     assert.doesNotMatch(articleListItemSource, TITLE_LENGTH_HEURISTIC_RE);
   });

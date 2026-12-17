@@ -50,6 +50,33 @@ const visible = projects.filter(p => !p.hidden && p.group !== '设计工具' && 
   border-color: color-mix(in oklch, var(--color-accent) 60%, var(--color-border));
 }
 
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .card {
+    isolation: isolate;
+    --spotlight: color-mix(in oklch, var(--color-accent) 48%, transparent);
+  }
+
+  :global(.dark) .card {
+    --spotlight: color-mix(in oklch, var(--color-accent-foreground) 28%, transparent);
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(150px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--spotlight), transparent);
+    opacity: 0;
+    transition: opacity 300ms ease-out;
+  }
+
+  .card:hover::before {
+    opacity: 1;
+    transition-duration: 120ms;
+  }
+}
+
 .pill-row {
   margin-bottom: 8px;
 }
@@ -136,4 +163,19 @@ const visible = projects.filter(p => !p.hidden && p.group !== '设计工具' && 
     </a>
   </div>
 </section>
+
+<script>
+document.addEventListener('astro:page-load', () => {
+  const enabled = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  document.querySelectorAll<HTMLElement>('.home-projects .card').forEach((card) => {
+    card.onpointermove = (event) => {
+      if (!enabled.matches || event.pointerType === 'touch')
+        return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
+      card.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
+    };
+  });
+});
+</script>
 

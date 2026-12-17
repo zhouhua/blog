@@ -7,12 +7,13 @@ import Container from './Container.astro';
 
 
 interface Props {
+  mobileTitle?: string;
   tag?: string;
   title?: string;
   description?: string;
 }
 
-const { description, tag, title } = Astro.props;
+const { description, mobileTitle, tag, title } = Astro.props;
 ---
 
 <style>
@@ -78,7 +79,8 @@ const { description, tag, title } = Astro.props;
           'sm:mb-10 sm:text-[52px]',
         )}
       >
-        {title || '周骅的博客'}
+        {mobileTitle && <span class="sm:hidden">{mobileTitle}</span>}
+        <span class:list={{ 'hidden sm:inline': mobileTitle }}>{title || '周骅的博客'}</span>
       </h1>
       {!title && (
         <p class="colorModeTransition">

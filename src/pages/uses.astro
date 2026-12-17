@@ -20,10 +20,10 @@ const groups = prepareUseGroups(USES_GROUPS);
       <p class="font-serif text-muted-foreground">还没有条目。</p>
     )}
     {groups.length > 1 && (
-      <nav aria-label="分组" class="mb-4 flex flex-wrap gap-x-5 gap-y-2">
+      <nav aria-label="分组" class="mb-4 grid grid-cols-3 gap-1 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-2">
         {groups.map(group => (
           <a
-            class="text-sm text-muted-foreground underline-offset-4 hover:text-accent-foreground hover:underline"
+            class="max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:justify-center text-sm text-muted-foreground underline-offset-4 hover:text-accent-foreground hover:underline"
             href={`#${group.id}`}
           >
             {group.title}

@@ -25,20 +25,20 @@ import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
     <div class="relative mx-auto max-w-[640px]">
       <div
         class={cn(
-          'relative z-10 my-36 rounded-3xl',
+          'relative z-10 my-6 sm:my-36 rounded-3xl',
           'colorModeTransition bg-card',
           'card',
         )}
       >
         <article
-          class={cn('flex flex-col items-center px-8 py-12 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:py-6')}
+          class={cn('flex flex-col items-center px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6 sm:py-6')}
         >
-          <div class="mb-8 sm:mb-0 sm:absolute sm:left-1/2 sm:top-0 sm:-translate-x-1/2 sm:-translate-y-1/2">
+          <div class="mb-3 sm:mb-0 sm:absolute sm:left-1/2 sm:top-0 sm:-translate-x-1/2 sm:-translate-y-1/2">
             <Bio hideText />
           </div>
           <div class="flex flex-col justify-between leading-10 sm:h-80 sm:justify-around sm:pt-16">
             <div class="colorModeTransition text-center sm:text-left sm:ml-16">
-              <h2 class="mb-4 mt-6 text-4xl">周骅</h2>
+              <h2 class="mb-1 sm:mb-4 sm:mt-6 text-4xl">周骅</h2>
               <a href="mailto:zhou--hua@163.com">
                 <ThemedRoughNotation
                   animationDelay={800}
@@ -67,7 +67,7 @@ import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
           </div>
           <Image
             alt="微信二维码"
-            class="rounded-lg h-80 w-[241px] mt-8 sm:mt-0"
+            class="rounded-lg h-auto w-[180px] sm:h-80 sm:w-[241px] mt-4 sm:mt-0"
             height={640}
             src={weixin}
           />

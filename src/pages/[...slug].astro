@@ -53,7 +53,9 @@ const ogImageType = hero?.format
     0 30px 60px -10px rgba(0, 0, 0, 0.2),
     0 18px 36px -18px rgba(0, 0, 0, 0.22);
   @media (max-width: 639px) {
-    height: 220px;
+    width: 100%;
+    height: min(42vw, 180px);
+    box-shadow: none;
     object-fit: cover;
   }
 }
@@ -80,7 +82,8 @@ const ogImageType = hero?.format
         alt="hero"
         priority
         quality={82}
-        class="hero relative z-10"
+        class="hero relative"
+        pictureAttributes={{ class: 'max-sm:w-full' }}
         formats={['webp', 'jpg']}
         sizes={`(max-width: 1560px) 100vw, ${Math.min(1560, hero.width)}px`}
         src={hero}
