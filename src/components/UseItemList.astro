@@ -58,7 +58,8 @@ function isExternal(href: string) {
           <Image
             alt=""
             class={cn('h-auto max-h-11 w-auto max-w-[46%] shrink-0 object-contain', item.pixelated && 'use-logo', item.invert && 'dark:invert')}
-            height={Math.min(88, item.logo.height)}
+            width={Math.min(item.logo.width, Math.round(88 * item.logo.width / item.logo.height))}
+            quality={85}
             loading="lazy"
             src={item.logo}
           />

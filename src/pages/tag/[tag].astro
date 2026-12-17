@@ -48,6 +48,7 @@ const pairs: [CollectionEntry<'blog'>, CollectionEntry<'blog'>][] = data.reduce(
       return (
         <ArticlesPair
           gridLayout="tiles"
+          prioritizeFirst={index === 0}
           posts={ap}
           reverse={isEven}
         />

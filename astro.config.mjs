@@ -20,59 +20,33 @@ const isDev = process.argv.includes('dev');
 const isVercelBuild = process.env.VERCEL === '1' || typeof process.env.VERCEL_ENV === 'string';
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const hasSentryAuthToken = typeof sentryAuthToken === 'string' && sentryAuthToken.length > 0;
-const VITE_CLIENT_ENV_IMPORT = 'import "@vite/env";';
-const VITE_CLIENT_ENV_RELATIVE_IMPORT = 'import "./env.mjs";';
-
-/** @type {{ enforce: 'pre', name: string, transform: (code: string, id: string) => string | null }} */
-const fixViteClientEnvImport = {
-  enforce: 'pre',
-  name: 'fix-vite-client-env-import',
-  /** @param {string} code @param {string} id */
-  transform(code, id) {
-    if (!id.includes('/vite/dist/client/client.mjs') || !code.includes(VITE_CLIENT_ENV_IMPORT)) {
-      return null;
-    }
-
-    return code.replace(VITE_CLIENT_ENV_IMPORT, VITE_CLIENT_ENV_RELATIVE_IMPORT);
-  },
-};
 
 const integrations = [mdx(), sitemap({
   filter: page => !page.includes('/resume/pdf') && !page.includes('/resume/json'),
 }), react()];
-
-if (isDev) {
-  const { default: pageInsight } = await import('astro-page-insight');
-  integrations.push(pageInsight());
-}
 
 if (!isDev) {
   const { default: sentry } = await import('@sentry/astro');
 
   integrations.push(
     sentry({
+      project: 'javascript-astro',
       sourcemaps: {
-        disable: !hasSentryAuthToken,
+        injectDebugIds: hasSentryAuthToken,
+        upload: hasSentryAuthToken,
       },
       telemetry: false,
-      ...(hasSentryAuthToken
-        ? {
-            sourceMapsUploadOptions: {
-              authToken: sentryAuthToken,
-              project: 'javascript-astro',
-            },
-          }
-        : {}),
     }),
   );
 }
 
 const adapter = isVercelBuild
   ? vercel({
-      imageService: true,
-      webAnalytics: {
-        enabled: true,
+      imagesConfig: {
+        // Match the icon, card and hero widths instead of rounding every small image up to 640px.
+        sizes: [48, 64, 88, 120, 160, 256, 360, 480, 640, 720, 800, 1000, 1080, 1280, 1560, 1920, 2048, 3840],
       },
+      imageService: true,
     })
   : node({ mode: 'standalone' });
 
@@ -123,12 +97,14 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
   },
-  site: 'https://zhouhua.site/',
+  site: 'https://www.zhouhua.site/',
   trailingSlash: 'ignore',
   vite: {
     build: {
+      // Inline small page-specific styles but keep shared CSS and fonts cacheable.
+      assetsInlineLimit: (file, content) => (file.endsWith('.css') ? content.length < 6144 : undefined),
       chunkSizeWarningLimit: 1000,
-      rollupOptions: {
+      rolldownOptions: {
         output: {
           manualChunks: (id) => {
             // Keep React runtime in one chunk to avoid hydration/runtime ordering issues.
@@ -148,7 +124,7 @@ export default defineConfig({
         'dayjs',
         'dayjs/locale/zh-cn',
         'dayjs/plugin/relativeTime',
-        'medium-zoom/dist/pure',
+        'medium-zoom',
         'rough-notation',
         'yet-another-react-lightbox',
         'yet-another-react-lightbox/plugins/captions',
@@ -160,7 +136,6 @@ export default defineConfig({
       ],
     },
     plugins: [
-      fixViteClientEnvImport,
       tailwindcss(),
       // Bundle analyzer - only in production build with ANALYZE=true
       ...(process.env.ANALYZE === 'true' && !isDev

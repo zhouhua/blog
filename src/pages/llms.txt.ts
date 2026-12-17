@@ -9,7 +9,7 @@ export const GET: APIRoute = async ({ site }) => {
   const posts = await getCollection('blog');
   const body = renderLlmsTxt(
     SITE.NAME,
-    site?.origin ?? 'https://zhouhua.site',
+    site?.origin ?? 'https://www.zhouhua.site',
     posts.map(post => ({
       date: post.data.date,
       description: post.data.description,

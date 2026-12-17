@@ -1,9 +1,8 @@
-import { readdirSync } from 'node:fs';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { withNegotiationRoute } from '../src/lib/vercel-output.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,19 +26,8 @@ async function main() {
     return;
   }
 
-  const esbuildDir = readdirSync(join(root, 'node_modules/.pnpm'))
-    .find(name => name.startsWith('esbuild@'));
-  if (!esbuildDir) {
-    throw new Error('esbuild is not installed');
-  }
-
-  const require = createRequire(import.meta.url);
-  const esbuild = require(join(root, 'node_modules/.pnpm', esbuildDir, 'node_modules/esbuild')) as {
-    build: (options: Record<string, unknown>) => Promise<void>;
-  };
-
   await mkdir(functionDir, { recursive: true });
-  await esbuild.build({
+  await build({
     absWorkingDir: root,
     bundle: true,
     conditions: ['edge-light', 'workerd', 'worker'],

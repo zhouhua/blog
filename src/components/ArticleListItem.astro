@@ -12,9 +12,10 @@ interface Props {
   post: CollectionEntry<'blog'>;
   gridLayout: 'rows' | 'tiles';
   narrow: boolean;
+  priority: boolean;
 }
 
-const { gridLayout, narrow, post } = Astro.props;
+const { gridLayout, narrow, post, priority } = Astro.props;
 const hero = await getImage(join('content/blog/', dirname(post.id), post.data.hero));
 const html = post.rendered?.html ?? post.body ?? '';
 const excerpt = getExcerpt(html);
@@ -162,7 +163,17 @@ const { timeToRead, wordCount } = getReadInfo(html);
         '--image-margin-bottom': `${gridLayout === 'tiles' ? '30px' : '0px'}`,
       }}
     >
-      <Image alt={`文章《${post.data.title}》的题图`} class="w-full h-full object-cover" src={hero!} width={720} />
+      <Image
+        alt={`文章《${post.data.title}》的题图`}
+        class="w-full h-full object-cover"
+        fetchpriority={priority ? 'high' : 'low'}
+        loading={priority ? 'eager' : 'lazy'}
+        quality={76}
+        sizes="(max-width: 639px) calc(100vw - 40px), (max-width: 1023px) calc(50vw - 52px), 640px"
+        src={hero!}
+        width={720}
+        widths={[360, 480, 640, 720, 1000]}
+      />
     </div>
     <div class="flex h-full flex-col">
       <h2

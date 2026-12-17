@@ -7,11 +7,12 @@ import ListItem from './ArticleListItem.astro';
 interface Props {
   posts: [CollectionEntry<'blog'>, CollectionEntry<'blog'>] | [CollectionEntry<'blog'>];
   gridLayout: 'rows' | 'tiles';
+  prioritizeFirst?: boolean;
   reverse?: boolean;
   showAllLink?: boolean;
 }
 
-const { gridLayout, posts, reverse = false, showAllLink } = Astro.props;
+const { gridLayout, posts, prioritizeFirst = false, reverse = false, showAllLink } = Astro.props;
 const displayPosts = reverse ? posts.slice(0, 2).toReversed() : posts.slice(0, 2);
 const pairClassName = gridLayout === 'tiles'
   ? cn(
@@ -44,6 +45,7 @@ const pairClassName = gridLayout === 'tiles'
           gridLayout={gridLayout}
           narrow={gridLayout === 'tiles' && (reverse ? i === 0 : i === 1)}
           post={article}
+          priority={prioritizeFirst && i === 0}
         />
       ))}
       {showAllLink && (

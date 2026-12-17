@@ -47,7 +47,9 @@ import {
           alt="logo"
           class="png-image size-6 object-contain opacity-100 sm:size-20"
           loading="eager"
+          sizes="(max-width: 639px) 24px, 80px"
           src={logoImage}
+          widths={[48, 88, 160]}
           width={160}
         />
       </div>
@@ -84,7 +86,7 @@ import {
         </div>
       </a>
     </nav>
-    <div class="flex items-center gap-2">
+    <div class="flex min-h-10 items-center gap-2">
       <SearchButton
         appId={import.meta.env.GATSBY_ALGOLIA_APP_ID!}
         appKey={import.meta.env.GATSBY_ALGOLIA_SEARCH_KEY!}

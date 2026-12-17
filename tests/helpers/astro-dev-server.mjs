@@ -160,7 +160,9 @@ async function stopChild(child) {
 export async function withAstroDevServer(run) {
   const releaseLock = await acquireLock();
   const port = await getFreePort();
-  const child = spawn('pnpm', ['astro', 'dev', '--host', '127.0.0.1', '--port', String(port)], {
+  // Keep this server in the foreground even when Astro detects an agent.
+  const args = ['astro', 'dev', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)];
+  const child = spawn('pnpm', args, {
     cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
