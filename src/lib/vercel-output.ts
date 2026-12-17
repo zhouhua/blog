@@ -1,3 +1,5 @@
+import { load } from 'cheerio';
+
 interface NegotiationRoute {
   continue: true;
   middlewarePath: '_markdown';
@@ -17,14 +19,40 @@ export const negotiationRoute: NegotiationRoute = {
   src: '^/\\d{4}/[^/.]+(?:\\.md)?$',
 };
 
-export function withNegotiationRoute<T extends VercelOutputConfig>(config: T) {
-  const routes = Array.isArray(config.routes) ? config.routes : [];
+// Match the public indexes, tag and journal pages. Extensionless articles negotiate
+// their own Link header in the edge function so Markdown never preloads CSS.
+export const readingPages = '^/(?:(?:articles|journals|projects|uses|about|tag/[^/]+|journal[0-9-]+)/?)?$';
+const sharedStyle = /^\/_astro\/Head\.[\w-]+\.css$/;
+
+export function getStylePreload(html: string) {
+  // Use the final hashed asset; a stale URL would waste a request on every visit.
+  const $ = load(html);
+  const href = $('head link[rel="preload"][as="style"], head link[rel="stylesheet"]')
+    .toArray()
+    .map(link => $(link).attr('href'))
+    .find(url => url && sharedStyle.test(url));
+
+  return href ? `<${href}>; rel=preload; as=style` : '';
+}
+
+export function withNegotiationRoute<T extends VercelOutputConfig>(config: T, stylePreload = '') {
+  const { routes: existing, ...rest } = config;
+  const routes = Array.isArray(existing) ? existing : [];
   const withoutExisting = routes.filter((route) => {
-    return !(route && typeof route === 'object' && 'middlewarePath' in route && route.middlewarePath === '_markdown');
+    if (!route || typeof route !== 'object')
+      return true;
+    if ('middlewarePath' in route && route.middlewarePath === '_markdown')
+      return false;
+    return !('src' in route && route.src === readingPages && 'headers' in route
+      && route.headers && typeof route.headers === 'object' && 'link' in route.headers);
   });
 
+  const hints = stylePreload
+    ? [{ continue: true, headers: { link: stylePreload }, src: readingPages }]
+    : [];
+
   return {
-    ...config,
-    routes: [negotiationRoute, ...withoutExisting],
+    ...rest,
+    routes: [negotiationRoute, ...hints, ...withoutExisting],
   };
 }

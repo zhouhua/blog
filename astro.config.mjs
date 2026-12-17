@@ -15,6 +15,7 @@ import rehypePrettyCode from 'rehype-pretty-code';
 import remarkMath from 'remark-math';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { getSingletonHighlighter } from 'shiki';
+import criticalCss from './scripts/critical-css.mjs';
 
 const isDev = process.argv.includes('dev');
 const isVercelBuild = process.env.VERCEL === '1' || typeof process.env.VERCEL_ENV === 'string';
@@ -23,7 +24,7 @@ const hasSentryAuthToken = typeof sentryAuthToken === 'string' && sentryAuthToke
 
 const integrations = [mdx(), sitemap({
   filter: page => !page.includes('/resume/pdf') && !page.includes('/resume/json'),
-}), react()];
+}), react(), criticalCss()];
 
 if (!isDev) {
   const { default: sentry } = await import('@sentry/astro');
