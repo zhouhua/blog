@@ -126,6 +126,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "@typescript-eslint/parser": "^8.76.0",
     "@vitest/coverage-v8": "4.1.12",
+    "beasties": "0.5.7",
     "daisyui": "^5.8.3",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
