@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { compileSheet } from 'beasties/compiler';
 import { createProcessor } from 'beasties/runtime';
 import { load } from 'cheerio';
+import { createReadingFont } from './reading-font.mjs';
 
 // Only static reading pages. Interactive demos need styles for elements absent from their HTML.
 const pages = [
@@ -70,10 +71,12 @@ export default function criticalCss() {
           href: `/_astro/${name}`,
         }))));
 
+        const readingFont = await createReadingFont(assets);
         for await (const file of glob(pages, { cwd: root })) {
           const path = join(root, file);
           const html = await readFile(path, 'utf8');
-          await writeFile(path, processor.process(preloadCover(html)));
+          const optimized = processor.process(preloadCover(html));
+          await writeFile(path, await readingFont(optimized));
         }
       },
     },

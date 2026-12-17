@@ -73,9 +73,6 @@ POSTGRES_DATABASE=your_database
 GATSBY_ALGOLIA_APP_ID=your_app_id
 ALGOLIA_ADMIN_KEY=your_admin_key
 
-# Sentry Configuration
-PUBLIC_SENTRY_DSN=your_sentry_dsn
-
 # API Authentication
 API_KEY=your_secure_api_key_here
 ENVEXAMPLE
@@ -691,18 +688,7 @@ import { SpeedInsights } from '@vercel/speed-insights/react';
 <SpeedInsights />
 ```
 
-**2. 配置 Sentry 性能监控**:
-
-```typescript
-// sentry.server.config.ts
-Sentry.init({
-  dsn: import.meta.env.PUBLIC_SENTRY_DSN,
-  tracesSampleRate: 0.1, // 10% 采样
-  profilesSampleRate: 0.1,
-});
-```
-
-**3. 添加构建时间监控** - 创建 GitHub Action:
+**2. 添加构建时间监控** - 创建 GitHub Action:
 
 ```yaml
 # .github/workflows/build-metrics.yml
@@ -723,7 +709,7 @@ jobs:
           du -sh dist/
 ```
 
-**4. 设置依赖更新自动化**:
+**3. 设置依赖更新自动化**:
 
 ```yaml
 # .github/dependabot.yml
@@ -738,7 +724,6 @@ updates:
 
 #### 验证清单
 - [ ] Vercel Analytics 已启用
-- [ ] Sentry 性能监控已配置
 - [ ] 构建指标已记录
 - [ ] Dependabot 已配置
 

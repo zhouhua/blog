@@ -19,27 +19,10 @@ import criticalCss from './scripts/critical-css.mjs';
 
 const isDev = process.argv.includes('dev');
 const isVercelBuild = process.env.VERCEL === '1' || typeof process.env.VERCEL_ENV === 'string';
-const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
-const hasSentryAuthToken = typeof sentryAuthToken === 'string' && sentryAuthToken.length > 0;
 
 const integrations = [mdx(), sitemap({
   filter: page => !page.includes('/resume/pdf') && !page.includes('/resume/json'),
 }), react(), criticalCss()];
-
-if (!isDev) {
-  const { default: sentry } = await import('@sentry/astro');
-
-  integrations.push(
-    sentry({
-      project: 'javascript-astro',
-      sourcemaps: {
-        injectDebugIds: hasSentryAuthToken,
-        upload: hasSentryAuthToken,
-      },
-      telemetry: false,
-    }),
-  );
-}
 
 const adapter = isVercelBuild
   ? vercel({
@@ -108,11 +91,10 @@ export default defineConfig({
       rolldownOptions: {
         output: {
           manualChunks: (id) => {
-            // Keep React runtime in one chunk to avoid hydration/runtime ordering issues.
-            if (id.includes('node_modules')) {
-              if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
-                return 'vendor-react';
-              }
+            // Only the runtime belongs here. Scoped packages such as @giscus/react load on demand.
+            if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/')
+              || id.includes('/node_modules/scheduler/')) {
+              return 'vendor-react';
             }
             return undefined;
           },

@@ -152,7 +152,6 @@ pnpm update
 
 **包含**：
 - Vercel Analytics
-- Sentry 错误追踪
 - GitHub Actions 构建监控
 - Dependabot 自动更新
 

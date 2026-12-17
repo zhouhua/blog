@@ -44,7 +44,6 @@
     "@radix-ui/react-tabs": "^1.2.4",
     "@radix-ui/react-tooltip": "^1.4.4",
     "@rwh/keystrokes": "^1.6.0",
-    "@sentry/astro": "^11.27.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tanstack/match-sorter-utils": "^8.19.4",
     "@tanstack/react-table": "^8.21.3",
@@ -143,6 +142,7 @@
     "prettier-plugin-tailwindcss": "0.7.2",
     "rollup-plugin-visualizer": "^7.3.0",
     "simple-git-hooks": "^2.14.0",
+    "subset-font": "2.10.0",
     "vitest": "^4.1.12"
   },
   "pnpm": {
