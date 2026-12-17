@@ -73,7 +73,7 @@ export default function middleware(request: Request) {
 
   return new Response(null, {
     headers: {
-      'link': markdownAlternate(pathname),
+      'link': [markdownAlternate(pathname), import.meta.env.BLOG_STYLE_PRELOAD].filter(Boolean).join(', '),
       'vary': 'Accept',
       'x-middleware-next': '1',
     },

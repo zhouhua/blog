@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { withNegotiationRoute } from '../src/lib/vercel-output.ts';
+import { getStylePreload, withNegotiationRoute } from '../src/lib/vercel-output.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const configPath = join(root, '.vercel/output/config.json');
@@ -26,11 +26,14 @@ async function main() {
     return;
   }
 
+  const homepage = await readFile(join(root, '.vercel/output/static/index.html'), 'utf8');
+  const stylePreload = getStylePreload(homepage);
   await mkdir(functionDir, { recursive: true });
   await build({
     absWorkingDir: root,
     bundle: true,
     conditions: ['edge-light', 'workerd', 'worker'],
+    define: { 'import.meta.env.BLOG_STYLE_PRELOAD': JSON.stringify(stylePreload) },
     entryPoints: ['src/edge/markdown-negotiate.ts'],
     format: 'esm',
     outfile: join(functionDir, 'index.js'),
@@ -43,7 +46,7 @@ async function main() {
   }, null, 2)}\n`);
 
   const config = JSON.parse(await readFile(configPath, 'utf8')) as { routes?: unknown[] };
-  await writeFile(configPath, `${JSON.stringify(withNegotiationRoute(config), null, 2)}\n`);
+  await writeFile(configPath, `${JSON.stringify(withNegotiationRoute(config, stylePreload), null, 2)}\n`);
   // eslint-disable-next-line no-console
   console.info('attached content negotiation middleware');
 }
