@@ -97,7 +97,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
   },
-  site: 'https://www.zhouhua.site/',
+  site: 'https://zhouhua.site/',
   trailingSlash: 'ignore',
   vite: {
     build: {

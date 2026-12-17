@@ -87,6 +87,7 @@ interface ILink {
 }
 
 function ShortLink() {
+  const shortLinkOrigin = import.meta.env.PROD ? new URL(import.meta.env.SITE).origin : location.origin;
   const { data = [], loading, refreshAsync } = useRequest<ILink[], never[]>(async () => {
     try {
       const res = await fetch('/api/links');
@@ -113,7 +114,7 @@ function ShortLink() {
       });
       const data = await res.json();
       if (isApiSuccess(data.code)) {
-        copy(buildShortUrl(location.origin, data.key), {
+        copy(buildShortUrl(shortLinkOrigin, data.key), {
           onCopy: () => {
             toast.success('创建成功，短链地址已复制到剪切板!');
           },
@@ -164,7 +165,7 @@ function ShortLink() {
           <div
             className="flex gap-1 items-center cursor-pointer"
             onClick={() => {
-              const url = buildShortUrl(location.origin, key);
+              const url = buildShortUrl(shortLinkOrigin, key);
               copy(url, {
                 onCopy: () => {
                   toast.info(`${url} 已复制到剪切板`);
@@ -230,7 +231,7 @@ function ShortLink() {
               variant="link"
               className="text-gray"
               onClick={() => {
-                const url = buildShortUrl(location.origin, key);
+                const url = buildShortUrl(shortLinkOrigin, key);
                 window.open(url, '_blank');
               }}
             >

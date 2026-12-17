@@ -46,7 +46,7 @@ const {
 const resolvedOgTitle = ogTitle ?? (title || SITE.NAME);
 const resolvedDocumentTitle = documentTitle
   ?? (title ? `${title} | ${SITE.NAME}` : SITE.NAME);
-const imageURL = new URL(image, Astro.url);
+const imageURL = new URL(image, canonicalURL);
 const publishedTimeIso = publishedTime
   ? new Date(publishedTime).toISOString()
   : undefined;
@@ -118,7 +118,7 @@ const resolvedJsonLd = jsonLd ?? (ogType === 'article'
 <meta content={description} name="description" />
 
 <meta content={ogType} property="og:type" />
-<meta content={Astro.url} property="og:url" />
+<meta content={canonicalURL} property="og:url" />
 <meta content={SITE.NAME} property="og:site_name" />
 <meta content={resolvedOgTitle} property="og:title" />
 <meta content={description} property="og:description" />
@@ -130,7 +130,7 @@ const resolvedJsonLd = jsonLd ?? (ogType === 'article'
 {publishedTimeIso && <meta content={publishedTimeIso} property="article:published_time" />}
 
 <meta content="summary_large_image" property="twitter:card" />
-<meta content={Astro.url} property="twitter:url" />
+<meta content={canonicalURL} property="twitter:url" />
 <meta content={resolvedOgTitle} property="twitter:title" />
 <meta content={description} property="twitter:description" />
 <meta content={imageURL} property="twitter:image" />

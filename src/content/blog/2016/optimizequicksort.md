@@ -17,7 +17,7 @@ date: 2016-01-11 10:51:24
 
 前两天在 [知乎](https://www.zhihu.com/question/39214230) 上看到了一个关于快速排序算法性能的问题，我简单总结了一个优化思路，现在在自己的博客里也贴一下吧，版权都是我的。
 
-其实里面的大部分内容在我的另一篇博客里有讲过：[深入了解 javascript 的 sort 方法](http://www.zhouhua.site/2015/quicksort/)
+其实里面的大部分内容在我的另一篇博客里有讲过：[深入了解 javascript 的 sort 方法](/2015/quicksort/)
 
 原回答：[https://www.zhihu.com/question/39214230/answer/80380554?group_id=668445013272694784](https://www.zhihu.com/question/39214230/answer/80380554?group_id=668445013272694784)
 

@@ -51,3 +51,11 @@
 - Astro 站点地址、简历数据与二维码直达 www。保留裸域名 308，避免已有外部链接失效或同一页面出现两个主域名。页面内相对链接原本就沿用访客所在的域名。
 - 冻结安装、独立目录 lint、80 项 Vitest 用例、开发服务器首页和在用页测试、新增首图优先级及 canonical 测试、Node 和 Vercel 构建均通过。Chrome 验证了两个 Excel 格式、文章切页、公式和图表。
 - 发布前重新用同一移动端条件运行三轮，首页、文章列表、在用和开放平台文章的 LCP 中位数依次为 1324、2796、1292、1840 毫秒。同源静态文件含 Vercel 图片的响应体中位数依次为 286、821、459、1405 kB。
+
+## 主域名切换到 zhouhua.site
+
+外部分发的历史链接主要使用裸域名。Vercel 中原本由 zhouhua.site 以 308 跳转到 www.zhouhua.site，现已将两个域名都连接到 blog 的 Production。保留 www 旧链接直达，不增加反向重定向。没有改 DNS 或 Cloudflare。切换后连续三次访问每个入口的 /articles?from=perf，均直接返回 200，地址栏保留原域名与参数。
+
+Astro site、canonical、社交卡片、文章 Markdown 地址、站点地图、RSS、robots.txt、llms.txt、简历二维码和生产短链统一使用裸域名。站内相对链接保持原域，避免额外的跨域切换。两个域名的浏览器本地偏好独立。
+
+已通过 80 项单测和 tests/loading.test.mjs。干净目录中使用冻结锁文件进行 Vercel 构建，检查了 398 个页面的 canonical 和分享地址，另验证了简历 JSON 跳转页的 canonical 及各索引文件。回退时先将公开地址切回 www 并验证发布，再恢复 Vercel 的裸域名重定向。
