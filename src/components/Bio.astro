@@ -8,6 +8,18 @@ interface Props {
 }
 
 const { hideText = false } = Astro.props;
+const pixelSmile = [
+  '..........',
+  '..........',
+  '...#......',
+  '...#..##..',
+  '...#......',
+  '..+....+..',
+  '..#....#..',
+  '...####...',
+  '..........',
+  '..........',
+];
 ---
 <style>
 @reference '../styles/global.css';
@@ -36,6 +48,38 @@ const { hideText = false } = Astro.props;
 .BioAvatarInner {
   background: rgba(0, 0, 0, 0.25);
 }
+.pixel-smile {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+
+  span {
+    background: #ffda68;
+    opacity: 0;
+  }
+
+  .ink {
+    background: #32243e;
+  }
+
+  .cheek {
+    background: #ff8c79;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pixel-smile span {
+    transition: opacity 40ms steps(1, end) var(--delay);
+  }
+
+  .BioAvatar:hover .pixel-smile span {
+    opacity: 1;
+  }
+}
 .BioText {
   max-width: 430px;
   line-height: 1.45;
@@ -57,6 +101,16 @@ const { hideText = false } = Astro.props;
         )}
       >
         <Image alt="作者头像" class="RoundedImage" src={photo} width={120} />
+        {Astro.url.pathname === '/' && (
+          <div aria-hidden="true" class="pixel-smile">
+            {pixelSmile.join('').split('').map((pixel, i) => (
+              <span
+                class:list={{ cheek: pixel === '+', ink: pixel === '#' }}
+                style={{ '--delay': `${(i * 37 % 101) * 3}ms` }}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
     {!hideText && (

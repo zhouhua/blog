@@ -1,0 +1,99 @@
+<style>
+home-dither {
+  display: none;
+}
+
+@media (width >= 48rem) {
+  home-dither {
+    display: block;
+    position: absolute;
+    top: 3.5rem;
+    right: 2.5rem;
+    width: 48%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    opacity: 0.85;
+    color: var(--color-accent-foreground);
+    mask-image: radial-gradient(ellipse closest-side, black 50%, transparent 100%);
+  }
+
+  canvas {
+    width: 100%;
+    image-rendering: pixelated;
+  }
+}
+</style>
+
+<home-dither aria-hidden="true">
+  <canvas height="112" width="240" />
+</home-dither>
+
+<script>
+const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+function drawLandscape(ctx: CanvasRenderingContext2D, time: number) {
+  const { height, width } = ctx.canvas;
+  ctx.clearRect(0, 0, width, height);
+
+  for (let x = 0; x < width; x++) {
+    const far = 52 + 10 * Math.sin(x / 24 + time) + 4 * Math.sin(x / 9 - time);
+    const middle = 64 + 12 * Math.sin(x / 31 - time + 1) + 4 * Math.cos(x / 13 + time);
+    const near = 79 + 10 * Math.cos(x / 27 + time * 1.4);
+    for (let y = 0; y < height; y++) {
+      let density = 0;
+      if ((x - 144) ** 2 + (y - 40) ** 2 < 21 ** 2)
+        density = 1.2 - y / 70;
+      if (y >= far)
+        density = 0.34 - (y - far) / 60;
+      if (y >= middle)
+        density = 0.62 - (y - middle) / 44;
+      if (y >= near)
+        density = 0.88 - (y - near) / 34;
+      if (density * 16 > bayer[(y % 4) * 4 + x % 4]! + 0.5)
+        ctx.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+class HomeDither extends HTMLElement {
+  private observer?: IntersectionObserver;
+  private timer?: number;
+
+  connectedCallback() {
+    const ctx = this.querySelector('canvas')?.getContext('2d');
+    if (!ctx)
+      return;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let lastColor = '';
+    let lastTime = -1;
+    const draw = () => {
+      const color = getComputedStyle(ctx.canvas).color;
+      const time = reduced.matches ? 0 : performance.now() / 4200;
+      if (lastTime === time && lastColor === color)
+        return;
+      lastTime = time;
+      lastColor = color;
+      ctx.fillStyle = color;
+      drawLandscape(ctx, time);
+    };
+
+    this.observer = new IntersectionObserver(([entry]) => {
+      window.clearInterval(this.timer);
+      if (!entry?.isIntersecting)
+        return;
+
+      draw();
+      this.timer = window.setInterval(draw, 66);
+    });
+    this.observer.observe(this);
+  }
+
+  disconnectedCallback() {
+    this.observer?.disconnect();
+    window.clearInterval(this.timer);
+  }
+}
+
+customElements.define('home-dither', HomeDither);
+</script>

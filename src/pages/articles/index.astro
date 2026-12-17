@@ -1,5 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import ArticleCount from '@components/ArticleCount.astro';
 import ArticlesPair from '@components/ArticlesPair.astro';
 import Container from '@components/Container.astro';
 import ListTitle from '@components/ListTitle.astro';
@@ -25,6 +26,7 @@ const pairs: [CollectionEntry<'blog'>, CollectionEntry<'blog'>][] = data.reduce(
     title="周骅的博客 - 所有文章"
   />
   <Container>
+    <ArticleCount total={data.length} />
     {pairs.length === 0
 ? (
       <div class="text-center py-20">

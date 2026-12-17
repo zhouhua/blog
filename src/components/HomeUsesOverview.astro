@@ -1,5 +1,7 @@
 ---
 import type { PreparedUseGroup } from '@data/uses/prepare';
+import { Image } from 'astro:assets';
+import { Pause, Play } from 'lucide-react';
 
 interface Props {
   groups: PreparedUseGroup[];
@@ -7,16 +9,88 @@ interface Props {
 
 const { groups } = Astro.props;
 
-function allItemNames(group: PreparedUseGroup): string[] {
-  return [
-    ...group.items.map(item => item.name),
-    ...group.subgroups.flatMap(subgroup => subgroup.items.map(item => item.name)),
-  ];
-}
+const sections = groups.map(group => ({
+  group,
+  items: [...group.items, ...group.subgroups.flatMap(subgroup => subgroup.items)],
+}));
+const logos = sections.flatMap(({ group, items }) =>
+  items.flatMap(item => (item.logo ? [{ ...item, groupId: group.id, logo: item.logo }] : [])));
 ---
 
 <style>
 @reference '../styles/global.css';
+
+.logo-loop {
+  display: flex;
+  align-items: center;
+  margin-bottom: 2rem;
+}
+
+.logo-window {
+  flex: 1;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, black 7%, black 93%, transparent);
+}
+
+.logo-track {
+  display: flex;
+  width: max-content;
+  animation: slide-logos 80s linear infinite;
+}
+
+.logo-track a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 26px;
+}
+
+.logo-track img {
+  height: 36px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+  transition: transform 180ms ease-out;
+}
+
+.logo-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+
+.logo-toggle:has(:focus-visible) {
+  outline: 2px solid currentColor;
+}
+
+.logo-loop:has(:checked) .logo-track {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  .logo-window:hover .logo-track {
+    animation-play-state: paused;
+  }
+
+  .logo-track a:hover img {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes slide-logos {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-loop {
+    display: none;
+  }
+}
 
 .uses-overview {
   display: flex;
@@ -82,9 +156,34 @@ function allItemNames(group: PreparedUseGroup): string[] {
 }
 </style>
 
+{logos.length > 0 && (
+  <div class="logo-loop">
+    <div aria-hidden="true" class="logo-window">
+      <div class="logo-track">
+        {[...logos, ...logos].map(item => (
+          <a href={`/uses#${item.groupId}`} tabindex="-1" title={item.name}>
+            <Image
+              alt={item.name}
+              class:list={{ '[image-rendering:pixelated]': item.pixelated, 'dark:invert': item.invert }}
+              loading="lazy"
+              src={item.logo}
+              width={Math.min(item.logo.width, Math.round(72 * item.logo.width / item.logo.height))}
+            />
+          </a>
+        ))}
+      </div>
+    </div>
+    <label class="logo-toggle">
+      <input aria-label="暂停图标滚动" class="peer sr-only" type="checkbox" />
+      <Pause className="peer-checked:hidden" size={16} />
+      <Play className="hidden peer-checked:block" size={16} />
+    </label>
+  </div>
+)}
+
 <div class="uses-overview">
-  {groups.map((group) => {
-    const names = allItemNames(group);
+  {sections.map(({ group, items }) => {
+    const names = items.map(item => item.name);
     return (
       <div class="uses-group">
         <h3 class="uses-group-title colorModeTransition">

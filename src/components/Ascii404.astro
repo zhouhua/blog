@@ -1,0 +1,49 @@
+---
+const glyphs: Record<string, string[]> = {
+  0: ['01110', '11011', '11011', '11011', '11011', '11011', '01110'],
+  4: ['00011', '00111', '01111', '11011', '11111', '00011', '00011'],
+};
+const rows = Array.from({ length: 21 }, (_, row) =>
+  Array.from('404', digit => Array.from(glyphs[digit]![Math.floor(row / 3)]!, (bit, col) =>
+    (bit === '0' ? '      ' : Array.from({ length: 6 }, (_, i) => '@#%*+:'[(row + col + i) % 6]).join(''))).join('')).join('    '));
+---
+<div class="stage" aria-hidden="true">
+  <pre>{rows.join('\n')}</pre>
+</div>
+<style>
+.stage {
+  margin-top: 32px;
+  display: grid;
+  place-items: center;
+  min-height: clamp(220px, 32vw, 380px);
+  overflow: hidden;
+  border-radius: 24px;
+}
+pre {
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(
+    105deg,
+    var(--color-accent-foreground) 25%,
+    var(--color-accent),
+    var(--color-accent-foreground) 75%
+  );
+  background-size: 250%;
+  background-clip: text;
+  color: transparent;
+  font:
+    700 clamp(3px, 1.24vw, 15px)/1 ui-monospace,
+    monospace;
+  animation: scan 5s linear infinite;
+}
+@keyframes scan {
+  to {
+    background-position: -166.67% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  pre {
+    animation: none;
+  }
+}
+</style>

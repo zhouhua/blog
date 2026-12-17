@@ -1,0 +1,42 @@
+---
+type Props = { total: number };
+const { total } = Astro.props;
+---
+
+<article-count class="mb-8 block text-sm text-muted-foreground">
+  共 <b class="tabular-nums">{total}</b> 篇文章
+</article-count>
+
+<script>
+class ArticleCount extends HTMLElement {
+  private frame = 0;
+  private observer?: IntersectionObserver;
+
+  connectedCallback() {
+    const counter = this.querySelector('b');
+    if (!counter || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return;
+    const total = Number(counter.textContent);
+    this.observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting)
+        return;
+      this.observer?.disconnect();
+      const start = performance.now();
+      const tick = (now: number) => {
+        const t = Math.min(1, Math.max(0, (now - start) / 950));
+        counter.textContent = String(Math.round(total * (1 - (1 - t) ** 3)));
+        if (t < 1)
+          this.frame = requestAnimationFrame(tick);
+      };
+      this.frame = requestAnimationFrame(tick);
+    });
+    this.observer.observe(counter);
+  }
+
+  disconnectedCallback() {
+    cancelAnimationFrame(this.frame);
+    this.observer?.disconnect();
+  }
+}
+customElements.define('article-count', ArticleCount);
+</script>

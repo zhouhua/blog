@@ -4,6 +4,7 @@ import { ThemedRoughNotation } from '@react/components/ThemedRoughNotation';
 import { ChevronRight, Hash } from 'lucide-react';
 import Bio from './Bio.astro';
 import Container from './Container.astro';
+import HomeDither from './HomeDither.astro';
 
 
 interface Props {
@@ -30,6 +31,7 @@ const { description, mobileTitle, tag, title } = Astro.props;
 </style>
 
 <Container class="relative">
+  {Astro.url.pathname === '/' && <HomeDither />}
   {tag
     ? (
     <div class="my-10 flex flex-col gap-6 sm:my-16 sm:flex-row sm:items-center sm:justify-between lg:my-28">

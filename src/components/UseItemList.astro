@@ -17,7 +17,9 @@ function isExternal(href: string) {
 
 <style>
 .use-card {
-  box-shadow:
+  background: var(--color-card);
+  box-shadow: var(--card-shadow);
+  --card-shadow:
     0 18px 36px -18px rgba(0, 0, 0, 0.18),
     0 8px 16px -12px rgba(0, 0, 0, 0.08);
 }
@@ -27,13 +29,49 @@ function isExternal(href: string) {
 }
 
 :global(.dark) .use-card {
-  box-shadow: inset 0 -1px 0 0 #ffffff1d;
+  --card-shadow: inset 0 -1px 0 0 #ffffff1d;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .use-card {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .use-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--color-card);
+    box-shadow: var(--card-shadow);
+    transition: transform 350ms ease-out, box-shadow 350ms ease-out, background-color 250ms;
+  }
+
+  .use-card img {
+    transition: transform 350ms ease-out;
+  }
+
+  .use-card:hover::before {
+    transform: perspective(850px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(1.02);
+    box-shadow:
+      0 20px 28px -14px #160d3038,
+      inset 0 0 0 1px color-mix(in oklch, var(--color-accent-foreground) 18%, transparent);
+    transition-duration: 160ms;
+  }
+
+  .use-card:hover img {
+    transform: translate(var(--lift-x, 0px), var(--lift-y, 0px)) scale(1.12);
+    transition-duration: 160ms;
+  }
 }
 </style>
 
 <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2">
   {items.map(item => (
-    <li class={cn('use-card colorModeTransition flex items-center gap-4 rounded-2xl bg-card px-6 py-5')}>
+    <li class={cn('use-card colorModeTransition flex items-center gap-4 rounded-2xl px-6 py-5')}>
       <div class="min-w-0 flex-1">
           <p class="text-lg font-semibold leading-7">
             {item.href
@@ -67,3 +105,23 @@ function isExternal(href: string) {
     </li>
   ))}
 </ul>
+
+<script>
+document.addEventListener('astro:page-load', () => {
+  const enabled = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  document.querySelectorAll<HTMLElement>('.use-card').forEach((card) => {
+    card.onpointermove = (event) => {
+      if (!enabled.matches || event.pointerType === 'touch')
+        return;
+
+      const rect = card.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width * 2 - 1;
+      const y = (event.clientY - rect.top) / rect.height * 2 - 1;
+      card.style.setProperty('--tilt-x', `${-y * 7}deg`);
+      card.style.setProperty('--tilt-y', `${x * 3}deg`);
+      card.style.setProperty('--lift-x', `${x * 6}px`);
+      card.style.setProperty('--lift-y', `${y * 5}px`);
+    };
+  });
+});
+</script>
