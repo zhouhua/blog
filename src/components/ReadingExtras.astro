@@ -1,0 +1,91 @@
+---
+type Props = { progress?: boolean };
+---
+
+<reading-extras class="block">
+  {Astro.props.progress && <div data-beam aria-hidden="true" />}
+  <div class="relative z-10 mb-32 mt-10 border-t border-solid border-bgAlt pt-10">
+    <div data-comments class="mx-auto max-w-[680px]" />
+  </div>
+</reading-extras>
+
+<script>
+import type { ComponentType } from 'react';
+
+async function mount(target: HTMLElement, component: Promise<{ default: ComponentType }>, signal: AbortSignal) {
+  const [{ createRoot }, { createElement }, { default: Widget }] = await Promise.all([
+    import('react-dom/client'),
+    import('react'),
+    component,
+  ]);
+  if (signal.aborted || !target.isConnected)
+    return;
+
+  const root = createRoot(target);
+  root.render(createElement(Widget));
+  signal.addEventListener('abort', () => root.unmount(), { once: true });
+}
+
+class ReadingExtras extends HTMLElement {
+  private controller?: AbortController;
+
+  connectedCallback() {
+    this.controller = new AbortController();
+    const { signal } = this.controller;
+    const comments = this.querySelector<HTMLElement>('[data-comments]')!;
+    const loadComments = () => {
+      mount(comments, import('@react/components/Comment'), signal).catch(() => {
+        if (!signal.aborted) {
+          const retry = document.createElement('button');
+          retry.textContent = '评论加载失败，重试';
+          retry.addEventListener('click', loadComments, { once: true });
+          comments.replaceChildren(retry);
+        }
+      });
+    };
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(([entry]) => {
+        if (!entry?.isIntersecting)
+          return;
+        observer.disconnect();
+        loadComments();
+      }, { rootMargin: '600px' });
+      observer.observe(comments);
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+    }
+    else {
+      loadComments();
+    }
+
+    const beam = this.querySelector<HTMLElement>('[data-beam]');
+    if (!beam)
+      return;
+    const media = matchMedia('(width < 40rem) and (prefers-reduced-motion: no-preference)');
+    let active: AbortController | undefined;
+    const sync = () => {
+      active?.abort();
+      if (!media.matches)
+        return;
+
+      active = new AbortController();
+      const lifetime = active.signal;
+      const start = () => {
+        // A failed decorative chunk should never interrupt reading.
+        mount(beam, import('@react/components/TracingBeam'), lifetime).catch(() => {});
+      };
+      if (window.scrollY || document.body.scrollTop)
+        start();
+      else
+        window.addEventListener('scroll', start, { capture: true, once: true, passive: true, signal: lifetime });
+    };
+    signal.addEventListener('abort', () => active?.abort(), { once: true });
+    media.addEventListener('change', sync, { signal });
+    sync();
+  }
+
+  disconnectedCallback() {
+    this.controller?.abort();
+  }
+}
+customElements.define('reading-extras', ReadingExtras);
+</script>

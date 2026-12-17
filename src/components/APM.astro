@@ -6,24 +6,40 @@ import { injectSpeedInsights } from '@vercel/speed-insights';
 inject();
 injectSpeedInsights();
 </script>
-<script async defer is:inline src="https://scripts.simpleanalyticscdn.com/latest.js" />
 <noscript>
-  <img alt="" referrerpolicy="no-referrer-when-downgrade" src="https://queue.simpleanalyticscdn.com/noscript.gif" />
+  <!-- A detached document parsed by ClientRouter must not send a second page view. -->
+  <style is:inline>
+    body::after {
+      content: '';
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+      background: url('https://queue.simpleanalyticscdn.com/noscript.gif');
+    }
+  </style>
 </noscript>
-<script data-website-id="bbc47beb-b08f-4abf-a6a4-ad483e5e1f3b" defer is:inline src="https://cloud.umami.is/script.js" />
 <script is:inline>
   (() => {
-    function loadScript(src, initialize) {
+    function loadScript(src, initialize, websiteId) {
       if (document.querySelector(`script[src="${src}"]`))
         return;
       const script = document.createElement('script');
       script.src = src;
       script.fetchPriority = 'low';
-      script.onload = initialize;
+      script.async = true;
+      if (websiteId)
+        script.dataset.websiteId = websiteId;
+      if (initialize)
+        script.onload = initialize;
       document.head.append(script);
     }
 
     function loadAnalytics() {
+      if (location.pathname.startsWith('/resume'))
+        return;
+      loadScript('https://scripts.simpleanalyticscdn.com/latest.js');
+      loadScript('https://cloud.umami.is/script.js', null, 'bbc47beb-b08f-4abf-a6a4-ad483e5e1f3b');
       loadScript('https://cdn.amplitude.com/libs/analytics-browser-2.11.1-min.js.gz', () => {
         window.amplitude?.init('edba67e81703139ca37bc7d63c11f220', { autocapture: { elementInteractions: true } });
       });

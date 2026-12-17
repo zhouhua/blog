@@ -1,6 +1,5 @@
 ---
 import { cn } from '@lib/utils';
-import { ThemedRoughNotation } from '@react/components/ThemedRoughNotation';
 import { ChevronRight, Hash } from 'lucide-react';
 import Bio from './Bio.astro';
 import Container from './Container.astro';
@@ -46,18 +45,7 @@ const { description, mobileTitle, tag, title } = Astro.props;
         <small>
           <Hash className="ml-2 text-accent-foreground opacity-70" />
         </small>
-        <ThemedRoughNotation
-          animate={false}
-          client:only="react"
-          colorVar="--accent-foreground"
-          colorAlpha={0.2}
-          show
-          strokeWidth={2}
-          type="underline"
-        >
-          <span slot="fallback">{tag}</span>
-          {tag}
-        </ThemedRoughNotation>
+        <span data-mark="underline">{tag}</span>
         的文章：
       </h1>
       <a
@@ -86,32 +74,12 @@ const { description, mobileTitle, tag, title } = Astro.props;
       </h1>
       {!title && (
         <p class="colorModeTransition">
-          <ThemedRoughNotation
-            animate={false}
-            client:only="react"
-            colorVar="--accent-foreground"
-            colorAlpha={0.2}
-            show
-            type="highlight"
-          >
-            <span slot="fallback">有趣的灵魂终会相遇</span>
-            有趣的灵魂终会相遇
-          </ThemedRoughNotation>
+          <span data-mark="highlight">有趣的灵魂终会相遇</span>
         </p>
       )}
       {description && (
         <p class="colorModeTransition">
-          <ThemedRoughNotation
-            animate={false}
-            client:only="react"
-            colorVar="--accent-foreground"
-            colorAlpha={0.2}
-            show
-            type="highlight"
-          >
-            <span slot="fallback">{description}</span>
-            {description}
-          </ThemedRoughNotation>
+          <span data-mark="highlight">{description}</span>
         </p>
       )}
     </div>

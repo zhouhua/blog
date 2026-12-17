@@ -107,6 +107,16 @@ async function renderDiagram(pre: Element) {
 }
 
 function initPageEffect() {
+  document.querySelectorAll<HTMLElement>('[data-mark]').forEach((el) => {
+    const underline = el.dataset.mark === 'underline';
+    annotateOnce(el, {
+      animate: false,
+      color: 'color-mix(in oklch, var(--accent-foreground) 20%, transparent)',
+      strokeWidth: underline ? 2 : 1,
+      type: underline ? 'underline' : 'highlight',
+    });
+  });
+
   const callouts = document.querySelectorAll<HTMLDivElement>('article .callout');
   callouts.forEach(callout =>
     annotateOnce(callout, {

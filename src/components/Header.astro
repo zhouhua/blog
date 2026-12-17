@@ -1,21 +1,20 @@
 ---
 import logoSvg from '@assets/icon/logo.svg';
 import logoImage from '@assets/image/logo.png';
+import ColorMode from '@components/ColorMode.astro';
 import Container from '@components/Container.astro';
-import ColorMode from '@react/components/ColorMode';
-import MobileMenu from '@react/components/MobileMenu';
-import SearchButton from '@react/components/Search/SearchButton';
+import MobileMenu from '@components/MobileMenu.astro';
+import NavLinks from '@components/NavLinks.astro';
+import SearchButton from '@components/SearchButton.astro';
 import { Image } from 'astro:assets';
-import {
-  Code,
-  IdCard,
-  MessageSquareText,
-  PenTool,
-  Star,
-} from 'lucide-react';
 ---
 
 <style>
+  @media (scripting: none) {
+    :global(site-search), :global(theme-switch) {
+      display: none;
+    }
+  }
   .logo-container:hover {
     .svg-image {
       opacity: 0;
@@ -32,7 +31,7 @@ import {
   }
 </style>
 
-<header class="header sticky! -top-10 z-10 flex pt-10 backdrop-blur-sm bg-bg/95 sm:bg-bg/0 transition-colors duration-300 sm:hover:bg-bg/40 sm:-top-16 sm:pt-16">
+<header class="header sticky! -top-10 z-40 flex pt-10 backdrop-blur-sm bg-bg/95 sm:bg-bg/0 transition-colors duration-300 sm:hover:bg-bg/40 sm:-top-16 sm:pt-16">
   <Container class="flex w-full items-center justify-between gap-4 sm:gap-6 lg:gap-8">
     <a href="/" aria-label="首页" class="max-sm:-ml-2.5 max-sm:p-2.5">
       <div class="logo-container relative">
@@ -55,45 +54,12 @@ import {
       </div>
     </a>
     <nav class="hidden items-center justify-center gap-3 md:flex lg:gap-6 xl:gap-8">
-      <a href="/articles">
-        <div class="flex h-20 shrink-0 items-center whitespace-nowrap">
-          <PenTool className="mr-2 h-4 w-4 opacity-75" />
-          <div>文章</div>
-        </div>
-      </a>
-      <a href="/projects">
-        <div class="flex h-20 shrink-0 items-center whitespace-nowrap">
-          <Code className="mr-2 h-4 w-4 opacity-75" />
-          <div>项目</div>
-        </div>
-      </a>
-      <a href="/journals">
-        <div class="flex h-20 shrink-0 items-center whitespace-nowrap">
-          <MessageSquareText className="mr-2 h-4 w-4 opacity-75" />
-          <div>随笔</div>
-        </div>
-      </a>
-      <a href="/uses">
-        <div class="flex h-20 shrink-0 items-center whitespace-nowrap">
-          <Star className="mr-2 h-4 w-4 opacity-75" />
-          <div>在用</div>
-        </div>
-      </a>
-      <a href="/about">
-        <div class="flex h-20 shrink-0 items-center whitespace-nowrap">
-          <IdCard className="mr-2 h-4 w-4 opacity-75" />
-          <div>关于我</div>
-        </div>
-      </a>
+      <NavLinks />
     </nav>
     <div class="flex min-h-10 items-center gap-1 sm:gap-2">
-      <SearchButton
-        appId={import.meta.env.GATSBY_ALGOLIA_APP_ID!}
-        appKey={import.meta.env.GATSBY_ALGOLIA_SEARCH_KEY!}
-        client:only="react"
-      />
-      <ColorMode client:only="react" />
-      <MobileMenu client:only="react" />
+      <SearchButton />
+      <ColorMode />
+      <MobileMenu />
     </div>
   </Container>
 </header>

@@ -6,7 +6,6 @@ import Lanyard from '@components/Lanyard.astro';
 import { HOME } from '@consts';
 import PageLayout from '@layouts/PageLayout.astro';
 import { cn } from '@lib/utils';
-import { ThemedRoughNotation } from '@react/components/ThemedRoughNotation';
 import { Image } from 'astro:assets';
 import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
 ---
@@ -64,17 +63,7 @@ import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
             <div class="colorModeTransition text-center sm:text-left">
               <h2 class="mb-1 sm:mb-4 sm:mt-6 text-4xl">周骅</h2>
               <a class="relative inline-block" href="mailto:zhou--hua@163.com">
-                <ThemedRoughNotation
-                  animationDelay={800}
-                  client:only="react"
-                  colorVar="--accent-foreground"
-                  colorAlpha={0.2}
-                  show
-                  strokeWidth={2}
-                  type="underline"
-                >
-                  zhou--hua@163.com
-                </ThemedRoughNotation>
+                <span data-mark="underline">zhou--hua@163.com</span>
               </a>
             </div>
             <div class="font-serif text-sm leading-6 text-center sm:text-left">

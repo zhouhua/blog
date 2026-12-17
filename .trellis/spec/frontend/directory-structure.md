@@ -63,7 +63,7 @@ Interactive demos under `src/pages/projects/<name>/` use this layout:
 
 `src/pages/projects/blurry/` is the reference: `index.astro` renders `<Blurry client:only="react" />`, and `_logic.ts` holds `getBackgroundValueUpdate`.
 
-A multi-file island can live in a folder with a barrel file. `src/react/components/Search/index.ts` re-exports `SearchButton` and `SearchPanel`.
+A multi-file island can live in a folder with a barrel file. `src/react/components/Search/index.ts` re-exports `SearchPanel`. The static trigger lives in `src/components/SearchButton.astro`.
 
 ## Naming
 

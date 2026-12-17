@@ -4,11 +4,10 @@ import { dirname, join } from 'node:path';
 import ArticlesPair from '@components/ArticlesPair.astro';
 import ArticleTitle from '@components/ArticleTitle.astro';
 import Container from '@components/Container.astro';
+import ReadingExtras from '@components/ReadingExtras.astro';
 import PageLayout from '@layouts/PageLayout.astro';
 import { getExcerpt, getImage, getReadInfo } from '@lib/html';
 import { cn } from '@lib/utils';
-import Comment from '@react/components/Comment';
-import MobileTracingBeam from '@react/components/MobileTracingBeam';
 import styles from '@styles/article.module.css';
 import { Picture } from 'astro:assets';
 import { getCollection, getEntry, render } from 'astro:content';
@@ -97,11 +96,10 @@ const ogImageType = hero?.format
       )}
     </div>
   )}
-    <MobileTracingBeam client:only="react" />
     <article class={cn(styles.ArticleBody)} id="ArticleContent">
       <Content />
     </article>
-  <Comment client:only="react" />
+  <ReadingExtras progress />
   <Container>
       <div class="section-heading">
         <h2 class="colorModeTransition">看看其他的文章</h2>

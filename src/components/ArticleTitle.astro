@@ -1,6 +1,6 @@
 ---
+import dayjs from '@lib/dayjs';
 import { cn } from '@lib/utils';
-import FormatDate from '@react/components/FormatDate';
 import { Badge } from '@react/ui/badge';
 import { Hash } from 'lucide-react';
 import Author from './Author.astro';
@@ -62,7 +62,9 @@ const { isJournal = false, tags = [], time, title } = Astro.props;
     <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-0">
       <Author />
       <div>
-        <FormatDate client:only="react" time={time} />
+        <time data-relative datetime={dayjs(time).toISOString()} title={dayjs(time).format('YYYY-MM-DD HH:mm:ss')}>
+          {dayjs(time).format('YYYY-MM-DD')}
+        </time>
         &bull;
         <slot />
       </div>
@@ -91,3 +93,15 @@ const { isJournal = false, tags = [], time, title } = Astro.props;
     </div>
   )}
 </header>
+
+<script>
+import dayjs from '@lib/dayjs';
+
+document.addEventListener('astro:page-load', () => {
+  for (const el of document.querySelectorAll<HTMLTimeElement>('time[data-relative]')) {
+    const date = dayjs(el.dateTime);
+    el.title = date.format('YYYY-MM-DD HH:mm:ss');
+    el.textContent = date.fromNow();
+  }
+});
+</script>

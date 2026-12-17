@@ -8,7 +8,7 @@ Most of the site has no client state. Pages are static HTML produced by Astro. C
 |-------|----------------|---------|
 | Page content, nav labels, homepage counts | build-time data | `getCollection` in pages; `SITE` / `HOME` in `src/consts.ts`; `USES_GROUPS` in `src/data/uses.ts` |
 | Widget-local UI | `useState` / `useReducer` inside that island | form state in `src/pages/projects/blurry/_index.tsx` |
-| Theme, shared by every island that toggles it | `useColorMode` | `src/react/components/ColorMode.tsx` writes storage key `colorMode` and toggles the `dark` class on `<html>` |
+| Theme, shared by every island that toggles it | `useColorMode` | `src/lib/color-mode.ts` writes storage key `colorMode` and toggles the `dark` class on `<html>` |
 | Values that must survive a reload and be visible to more than one island | `createGlobalStore` | `useRecentList` stores `recentSearch` |
 | Language on demo pages | i18next, only under `Minimal.astro` | `src/i18n/config.ts`, `src/react/components/I18nProvider.tsx` |
 | Short links | server, not client state | `src/pages/api/` |
@@ -17,7 +17,7 @@ There is no Redux, Zustand, Jotai, or React Query. Do not add one for a single i
 
 ## Islands are separate stores
 
-`PageLayout.astro` renders `<Header />`, `<main><slot /></main>`, and `<Footer />` as Astro. `Header.astro` then mounts `SearchButton`, `ColorMode`, and `MobileMenu` as three `client:only="react"` roots. A React context provider in one of them does not wrap the others.
+`PageLayout.astro` renders `<Header />`, `<main><slot /></main>`, and `<Footer />` as Astro. The header controls are native HTML. `ColorMode.astro` updates the page theme, and the React hook subscribes to the `color-mode-change` event for lazily mounted widgets.
 
 The only provider that wraps page content is `I18nProvider` in `src/layouts/Minimal.astro`. It exists so project demos can call `useTranslation` from `react-i18next`. Locale detection is `i18next-browser-languagedetector`, with `fallbackLng: 'zh'`. `I18nProvider` also reapplies `localStorage` key `locale` on mount. Site chrome in `PageLayout` is Chinese copy written in the Astro file, not `t()` strings.
 
@@ -27,7 +27,7 @@ If two islands under `PageLayout` need the same value, use `createGlobalStore` o
 
 Keys already in `localStorage`:
 
-- `colorMode` — `'dark' | 'light'`, owned by `useColorMode`
+- `colorMode` — `'dark' | 'light'`, managed by `src/lib/color-mode.ts`
 - `recentSearch` — `IRecentItem[]`, owned by `useRecentList`, max 5
 - `locale` — read by `I18nProvider`
 

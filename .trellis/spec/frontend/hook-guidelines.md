@@ -23,11 +23,11 @@ Do not add a hook that wraps a single `useState`. ESLint errors on unnecessary `
 
 ## Patterns that are already in the repo
 
-**Media-query subscription.** `useIsMobile` uses `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)`. New viewport or `matchMedia` hooks should follow that shape so the server snapshot is explicit. `useColorMode` listens to `prefers-color-scheme` in `useEffect` instead, because it also writes `localStorage` and the `dark` class.
+**Media-query subscription.** `useIsMobile` uses `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)`. New viewport or `matchMedia` hooks should follow that shape so the server snapshot is explicit. `ColorMode.astro` owns the media listener. `useColorMode` subscribes to changes via `useSyncExternalStore`.
 
 **localStorage-backed global state.** `createGlobalStore(key)` returns a hook backed by `react-use`'s `createGlobalState`. The module-level `globalStoreCache` makes the same key return the same hook, which is how separate `client:only` islands see the same value. `useRecentList` is the example of a domain hook on top of it: it slices to `max`, dedupes, and returns `{ recentList, addRecent, removeRecent, updateRecentList, clearRencenList }`. The `clearRencenList` typo is the current export name. Keep it if you call the existing function. Do not rename it in a drive-by refactor.
 
-**Color mode is not `createGlobalStore`.** It needs to touch `document` and the `html` class, so it has its own `applyChange`. Theme toggles go through `useColorMode`, not a new store.
+**Color mode.** Use `readColorMode` and `applyColorMode` from `@lib/color-mode` in the browser. React consumers use `useColorMode`.
 
 ## Data fetching
 
@@ -37,7 +37,7 @@ If a new island needs request state, keep it local with `useState` unless a seco
 
 ## Anti-patterns
 
-- Do not read `localStorage` or `window` at module scope in a file imported by an Astro page. `useColorMode`'s `setup()` guards with `typeof window === 'undefined'`.
+- Do not read `localStorage` or `window` at module scope in a file imported by an Astro page.
 - Do not put hooks in `src/lib/`. That folder is imported by Astro and by tests and must stay free of React.
 - Do not create `src/react/hooks/use-*.ts` kebab-case files. `use-mobile.ts` is the only one.
 - Do not share state between islands by importing a `useState` hook that is not backed by `createGlobalState`. Each island has its own React tree, so a plain hook would reset.

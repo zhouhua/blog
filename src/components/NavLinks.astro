@@ -1,0 +1,25 @@
+---
+import { Code, IdCard, MessageSquareText, PenTool, Star } from 'lucide-react';
+
+type Props = { mobile?: boolean };
+const { mobile = false } = Astro.props;
+const links = [
+  { href: '/articles', icon: PenTool, label: '文章' },
+  { href: '/projects', icon: Code, label: '项目' },
+  { href: '/journals', icon: MessageSquareText, label: '随笔' },
+  { href: '/uses', icon: Star, label: '在用' },
+  { href: '/about', icon: IdCard, label: mobile ? '关于' : '关于我' },
+];
+---
+
+{links.map(({ href, icon: Icon, label }) => (
+  <a
+    class={mobile
+      ? 'my-2 flex h-11 items-center justify-center gap-6 rounded-lg text-lg hover:bg-accent focus-visible:bg-accent'
+      : 'flex h-20 shrink-0 items-center whitespace-nowrap'}
+    href={href}
+  >
+    <Icon aria-hidden="true" className={mobile ? 'size-4' : 'mr-2 size-4 opacity-75'} />
+    <span>{label}</span>
+  </a>
+))}

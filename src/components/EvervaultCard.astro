@@ -1,0 +1,60 @@
+---
+import { cn } from '@lib/utils';
+
+type Props = { class?: string; text: string };
+const { class: className, text } = Astro.props;
+const mask = 'radial-gradient(250px at var(--spot, 50% 50%), white, transparent)';
+const style = { maskImage: mask, WebkitMaskImage: mask };
+---
+
+<div
+  class={cn(
+    'bg-transparent aspect-square flex items-center justify-center w-full relative',
+    className,
+  )}
+>
+  <hover-pattern
+    class="group rounded-2xl w-full relative overflow-hidden bg-transparent flex items-center justify-center h-full"
+  >
+    <div aria-hidden="true" class="pointer-events-none motion-reduce:hidden">
+      <div class="absolute inset-0 rounded-2xl [mask-image:linear-gradient(white,transparent)] group-hover:opacity-50" />
+      <div
+        class="absolute inset-0 rounded-2xl bg-gradient-to-r from-[var(--color-accent)] to-[var(--color-secondary)] opacity-0 group-hover:opacity-100 backdrop-blur-xl transition duration-500"
+        style={style}
+      />
+      <div
+        class="absolute inset-0 rounded-2xl opacity-0 mix-blend-overlay group-hover:opacity-100"
+        style={style}
+      >
+        <p class="absolute inset-x-0 text-xs h-full break-words whitespace-pre-wrap text-white font-mono font-bold transition duration-500" />
+      </div>
+    </div>
+    <div class="relative z-10 flex items-center justify-center">
+      <div class="relative h-44 w-44 rounded-full flex items-center justify-center text-xl">
+        <div class="absolute w-full h-full bg-white/[0.8] dark:bg-[oklch(0.12_0.01_300)]/[0.8] blur-sm rounded-full" />
+        <span class="z-20">{text}</span>
+      </div>
+    </div>
+  </hover-pattern>
+</div>
+
+<script>
+class HoverPattern extends HTMLElement {
+  constructor() {
+    super();
+    this.addEventListener('pointerenter', () => {
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+      const pattern = this.querySelector('p')!;
+      let text = '';
+      for (let i = 0; i < 1500; i++)
+        text += chars.charAt(Math.floor(Math.random() * chars.length));
+      pattern.textContent = text;
+    }, { once: true });
+    this.addEventListener('pointermove', ({ clientX, clientY }) => {
+      const rect = this.getBoundingClientRect();
+      this.style.setProperty('--spot', `${clientX - rect.left}px ${clientY - rect.top}px`);
+    });
+  }
+}
+customElements.define('hover-pattern', HoverPattern);
+</script>

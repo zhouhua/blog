@@ -1,10 +1,10 @@
 ---
 import ArticleTitle from '@components/ArticleTitle.astro';
 import Container from '@components/Container.astro';
+import ReadingExtras from '@components/ReadingExtras.astro';
 import PageLayout from '@layouts/PageLayout.astro';
 import { getExcerpt, getReadInfo } from '@lib/html';
 import { cn } from '@lib/utils';
-import Comment from '@react/components/Comment';
 import styles from '@styles/article.module.css';
 import { getCollection, render } from 'astro:content';
 import dayjs from 'dayjs';
@@ -51,7 +51,7 @@ const excerpt = getExcerpt(post.body || '');
   <article class={cn(styles.ArticleBody)}>
     <Content />
   </article>
-  <Comment client:only="react" />
+  <ReadingExtras />
   <Container>
       <div class="mb-[65px]" />
   </Container>

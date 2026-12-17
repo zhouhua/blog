@@ -1,0 +1,50 @@
+---
+import Kbd from '@react/components/Keyboard';
+import { Search } from 'lucide-react';
+---
+
+<site-search
+  class="flex"
+  data-app-id={import.meta.env.GATSBY_ALGOLIA_APP_ID}
+  data-app-key={import.meta.env.GATSBY_ALGOLIA_SEARCH_KEY}
+>
+  <button
+    aria-label="搜索"
+    aria-haspopup="dialog"
+    type="button"
+    class="colorModeTransition flex size-11 sm:size-10 cursor-pointer items-center justify-center rounded-full border-0 p-2 text-2xl opacity-70 sm:opacity-50 md:w-40 md:justify-between md:border md:border-solid md:border-gray md:px-3 md:text-sm md:text-gray md:opacity-100"
+  >
+    <span class="flex items-center gap-1 md:h-6">
+      <Search className="inline-block" />
+      <span class="hidden md:inline"> 搜索</span>
+    </span>
+    <span class="hidden md:flex">
+      <Kbd><span data-modifier>ctrl</span></Kbd>
+      <Kbd>k</Kbd>
+    </span>
+  </button>
+  <button
+    data-search-status
+    hidden
+    type="button"
+    class="absolute top-full right-4 z-50 rounded-lg bg-card px-5 py-3 shadow"
+  />
+</site-search>
+
+<script>
+import { connectSearch } from '@lib/search-trigger';
+
+class SiteSearch extends HTMLElement {
+  private dispose?: () => void;
+
+  connectedCallback() {
+    this.dispose = connectSearch(this);
+  }
+
+  disconnectedCallback() {
+    this.dispose?.();
+  }
+}
+
+customElements.define('site-search', SiteSearch);
+</script>

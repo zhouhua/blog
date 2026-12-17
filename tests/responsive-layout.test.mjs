@@ -6,8 +6,6 @@ import { fetchPage, withAstroDevServer } from './helpers/astro-dev-server.mjs';
 
 const CLASS_SPLIT_RE = /\s+/;
 const DESKTOP_MENU_HREFS = ['/articles', '/projects', '/journals', '/uses', '/about'];
-const MOBILE_MENU_SOURCE_PATH = new URL('../src/react/components/MobileMenu/index.tsx', import.meta.url);
-const HEADER_SOURCE_PATH = new URL('../src/components/Header.astro', import.meta.url);
 const CONTAINER_SOURCE_PATH = new URL('../src/components/Container.astro', import.meta.url);
 const INDEX_SOURCE_PATH = new URL('../src/pages/index.astro', import.meta.url);
 const LIST_TITLE_SOURCE_PATH = new URL('../src/components/ListTitle.astro', import.meta.url);
@@ -79,22 +77,6 @@ function expectNoClassTokens(className, forbiddenTokens, label) {
   );
 }
 
-function extractClassNameFromSource(source, componentName) {
-  const match = source.match(new RegExp(`<${componentName}\\b[^>]*className="([^"]+)"`, 's'));
-  assert.ok(match, `Expected to find ${componentName} className in source`);
-  return match[1];
-}
-
-function extractSelfClosingTag(source, tagName) {
-  const start = source.indexOf(`<${tagName}`);
-  assert.ok(start >= 0, `Expected to find <${tagName} in source`);
-
-  const end = source.indexOf('/>', start);
-  assert.ok(end >= 0, `Expected <${tagName} to be self closing in source`);
-
-  return source.slice(start, end + 2);
-}
-
 function assertIncludesInOrder(source, needles, label) {
   let currentIndex = -1;
 
@@ -124,29 +106,14 @@ test('responsive shell and mobile menu contract', async () => {
     expectClassTokens(headerShellClassName, ['px-5', 'sm:px-10'], 'header shell classes');
     expectNoClassTokens(headerShellClassName, ['sm:px-5', 'px-10'], 'header shell classes');
 
-    const headerSource = await readFile(HEADER_SOURCE_PATH, 'utf8');
-    const mobileMenuTag = extractSelfClosingTag(headerSource, 'MobileMenu');
-    assert.ok(
-      mobileMenuTag.includes('client:only="react"'),
-      `Expected Header.astro to mount MobileMenu as client-only, got:\n${mobileMenuTag}`,
-    );
-
-    const mobileMenuSource = await readFile(MOBILE_MENU_SOURCE_PATH, 'utf8');
-    const triggerClassName = extractClassNameFromSource(mobileMenuSource, 'DropdownMenuTrigger');
-    const triggerTokens = classTokens(triggerClassName);
-
-    assert.ok(
-      triggerTokens.has('block'),
-      `Expected DropdownMenuTrigger to include block, got: ${triggerClassName}`,
-    );
-    assert.ok(
-      triggerTokens.has('md:hidden'),
-      `Expected DropdownMenuTrigger to include md:hidden, got: ${triggerClassName}`,
-    );
-    assert.ok(
-      !triggerTokens.has('hidden') && !triggerTokens.has('md:block'),
-      `Expected DropdownMenuTrigger to exclude hidden and md:block, got: ${triggerClassName}`,
-    );
+    const mobile = header.find('mobile-navigation');
+    expectClassTokens(mobile.attr('class'), ['block', 'md:hidden'], 'mobile menu');
+    expectNoClassTokens(mobile.attr('class'), ['hidden', 'md:block'], 'mobile menu');
+    assert.equal(mobile.find('details > summary').attr('aria-label'), '导航菜单');
+    assert.deepEqual(mobile.find('nav a').map((_, el) => $(el).attr('href')).get(), DESKTOP_MENU_HREFS);
+    assert.equal(header.find('astro-island').length, 0);
+    assert.equal(header.find('button[aria-label="搜索"]').length, 1);
+    assert.equal(header.find('input[aria-label="深色模式"]').length, 1);
   });
 });
 

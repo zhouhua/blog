@@ -1,6 +1,7 @@
 ---
 import type { CollectionEntry } from 'astro:content';
 import Container from '@components/Container.astro';
+import EvervaultCard from '@components/EvervaultCard.astro';
 import HomeArticleList from '@components/HomeArticleList.astro';
 import HomeProjects from '@components/HomeProjects.astro';
 import HomeUsesOverview from '@components/HomeUsesOverview.astro';
@@ -13,7 +14,6 @@ import { algolia } from '@lib/algolia';
 import dayjs from '@lib/dayjs';
 import { getMarkdownExcerpt } from '@lib/html';
 import { cn } from '@lib/utils';
-import EvervaultCard from '@react/components/EvervaultCard';
 import { getCollection } from 'astro:content';
 
 export const prerender = true;
@@ -105,7 +105,7 @@ algolia();
           )}
           href="/journals"
         >
-          <EvervaultCard client:only="react" text="查看更多随笔" />
+          <EvervaultCard text="查看更多随笔" />
         </a>
       </div>
     </div>

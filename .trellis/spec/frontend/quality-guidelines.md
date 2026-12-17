@@ -53,7 +53,7 @@ The site is not running an a11y linter beyond the React DOM rules above. Follow 
 
 - `<html lang="zh-Hans">` in both layouts.
 - Images passed to `astro:assets` `Image` include `alt` (`Header.astro`).
-- The theme control is a `<label>` wrapping a checkbox (`ColorMode.tsx`), not a clickable `<div>`.
+- The theme control is a `<label>` wrapping a checkbox (`ColorMode.astro`), not a clickable `<div>`.
 - Icon-only links need an accessible name. Do not ship a Lucide icon as the only content of an `<a>` without text or `aria-label`.
 
 Do not add `eslint-plugin-jsx-a11y` as part of an unrelated change.

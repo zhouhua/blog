@@ -1,7 +1,7 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import EvervaultCard from '@components/EvervaultCard.astro';
 import { cn } from '@lib/utils';
-import EvervaultCard from '@react/components/EvervaultCard';
 import ListItem from './ArticleListItem.astro';
 
 interface Props {
@@ -55,7 +55,7 @@ const pairClassName = gridLayout === 'tiles'
           )}
           href="/articles"
         >
-          <EvervaultCard className="sm:h-full h-[430px]" client:only="react" text="查看所有文章" />
+          <EvervaultCard class="sm:h-full h-[430px]" text="查看所有文章" />
         </a>
       )}
 </div>
