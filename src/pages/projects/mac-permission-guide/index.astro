@@ -1,0 +1,26 @@
+---
+import Container from '@components/Container.astro';
+import ProjectTitle from '@components/ProjectTitle.astro';
+import projects from '@content/projects/list';
+import PageLayout from '@layouts/PageLayout.astro';
+import Demo from './_index';
+
+const { description, name } = projects.find(item => item.link === '/projects/mac-permission-guide')!;
+---
+
+<PageLayout description={description} title={name}>
+  <ProjectTitle description={description} title={name} />
+  <Container>
+    <div class="mx-auto max-w-3xl space-y-6 py-8 leading-7">
+      <p>在 Mac 上，点「打开系统设置」后，当前应用的图标会浮在设置窗口旁。你可以直接把它拖进权限列表，省去在访达里找应用的步骤。</p>
+      <Demo client:only="react" />
+      <h2 class="text-xl font-bold">接入 mac-permission-guide</h2>
+      <p>AppKit 负责显示浮条。
+        Rust 应用在主线程调用 <code>Permission::ScreenRecording.open_settings()</code>，随后用 <code>status()</code> 检查结果。
+        需要辅助功能时，可启用 <code>accessibility</code> 特性。
+      </p>
+      <p>可选的 React 组件通过宿主提供的接口读取状态。只有系统确认授权生效后，组件才会显示已授权。按系统提示完成身份验证或重启应用后，再检查一次。</p>
+      <a class="underline" href="https://github.com/zhouhua/mac-permission-guide">在 GitHub 查看源码与接入示例 →</a>
+    </div>
+  </Container>
+</PageLayout>

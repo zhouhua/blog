@@ -154,5 +154,12 @@ const list: Project[] = [
     name: 'Excel 快速拆分表格',
     type: 'web',
   },
+  {
+    description: '把应用图标拖进系统设置，手动开启屏幕录制权限，查看检测结果',
+    group: '其他项目',
+    link: '/projects/mac-permission-guide',
+    name: 'macOS 权限引导',
+    type: 'web',
+  },
 ];
 export default list;
