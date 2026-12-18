@@ -8,6 +8,8 @@ const repo = 'https://github.com/zhouhua/mac-permission-guide';
 
 <section id="usage">
   <h2>接入指南</h2>
+  <div id="selected-usage" />
+  <h3>完整示例 · 屏幕录制（v0.1.0）</h3>
   <p><code>mac-permission-guide</code> 用 AppKit 显示浮条，图标和名称来自当前应用。请在打包好的 <code>.app</code> 中测试拖动。命令行程序没有可供拖动的应用包。</p>
   <fieldset>
     <legend class="sr-only">选择接入方式</legend>
@@ -61,7 +63,7 @@ const repo = 'https://github.com/zhouhua/mac-permission-guide';
     </div>
   </fieldset>
 
-  <h3>怎样判断授权生效？</h3>
+  <h3>屏幕录制权限何时生效？</h3>
   <p><code>required</code> 表示尚未授权，<code>guiding</code> 表示正在引导。用户亲自打开开关后，macOS 可能要求验证身份或重启应用。
     再次查询得到 <code>granted</code> 才能确认授权生效。平台不支持时返回 <code>unsupported</code>。
   </p>

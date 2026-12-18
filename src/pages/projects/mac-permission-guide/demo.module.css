@@ -701,3 +701,13 @@
     min-height: 470px;
   }
 }
+
+.demo {
+  scroll-margin-top: 88px;
+}
+.host > div:last-child {
+  flex-wrap: wrap;
+  small {
+    font-size: 12px;
+  }
+}

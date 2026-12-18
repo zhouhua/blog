@@ -1,0 +1,234 @@
+.selector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-block: 8px 2px;
+  label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 500;
+  }
+  select {
+    appearance: auto;
+    min-width: 160px;
+    font-size: 14px;
+    color: inherit;
+    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    border-radius: 10px;
+    background-color: var(--color-bg);
+    padding: 9px 12px;
+    cursor: pointer;
+  }
+}
+.flows {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-weight: 600;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  small {
+    font:
+      500 11px/1 ui-monospace,
+      monospace;
+    opacity: 0.8;
+  }
+  button[aria-pressed='true'] {
+    color: white;
+    background: #1268cf;
+    box-shadow: 0 2px 5px #00388033;
+  }
+}
+.purpose,
+.operation {
+  font-size: 13px;
+  color: #55555c;
+  line-height: 1.6;
+  margin-top: 12px;
+}
+.operation {
+  padding-block: 12px;
+  border-block: 1px solid #0001;
+  button {
+    color: #0063c7;
+    padding: 5px 10px;
+    text-decoration: underline;
+  }
+}
+.prompt {
+  width: min(296px, 90vw);
+  padding: 22px 18px 18px;
+  margin: auto;
+  text-align: center;
+  border-radius: 24px;
+  color: #202027;
+  background: #f7f8fbea;
+  box-shadow:
+    0 28px 85px #00133155,
+    inset 0 0 0 1px #fff9;
+  backdrop-filter: blur(28px);
+  &::backdrop {
+    background-color: #09142555;
+  }
+  > svg {
+    width: 62px;
+    margin: 0 auto 7px;
+  }
+  small {
+    color: #52525b;
+  }
+  strong {
+    display: block;
+    font-size: 15px;
+    margin: 8px 0;
+  }
+  p {
+    margin-bottom: 18px;
+    line-height: 1.55;
+  }
+  button {
+    display: block;
+    width: 100%;
+    background: #0000000c;
+    min-height: 34px;
+    border-radius: 14px;
+    margin-top: 7px;
+  }
+  button:first-of-type {
+    color: white;
+    background: #0875e5;
+  }
+  button:hover {
+    filter: brightness(0.95);
+  }
+}
+.review {
+  margin: 12px 4px;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 1px 3px #0001;
+  padding: 14px;
+  text-align: center;
+  svg {
+    margin: 0 auto 8px;
+    color: #0063c7;
+  }
+  strong {
+    margin-bottom: 6px;
+  }
+  p {
+    line-height: 1.65;
+  }
+  button {
+    background: #0071dd;
+    padding: 6px 14px;
+    color: white;
+    border-radius: 8px;
+    margin-top: 8px;
+  }
+}
+.partial {
+  padding: 10px;
+  color: #0063c7;
+}
+.integration {
+  margin-bottom: 35px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding: 12px 0 30px;
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  h3 {
+    font-size: 21px;
+    font-weight: 600;
+  }
+  a {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  header a {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  p {
+    margin: 10px 0;
+    opacity: 0.88;
+  }
+  summary {
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 18px;
+  }
+}
+.source {
+  border-radius: 13px;
+  overflow: hidden;
+  margin: 14px 0 22px;
+  color: #d2deeb;
+  background: #24292e;
+  font-size: 13px;
+  > div,
+  button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  > div {
+    justify-content: space-between;
+    padding: 6px 18px;
+    border-bottom: 1px solid #ffffff24;
+  }
+  button {
+    cursor: pointer;
+    color: #b5d9ff;
+    flex-shrink: 0;
+  }
+  pre {
+    margin: 0;
+    background: #0d1117;
+    padding: 16px 18px;
+    overflow: auto;
+    font:
+      13px/1.75 ui-monospace,
+      Menlo,
+      monospace;
+  }
+}
+@container (width < 760px) {
+  .selector label,
+  .flows {
+    width: 100%;
+  }
+  .selector select {
+    min-width: 0;
+    flex: 1;
+  }
+  .flows button {
+    flex: 1;
+    padding-inline: 5px;
+  }
+}
+@container (width < 430px) {
+  .flows svg {
+    display: none;
+  }
+  .flows button {
+    gap: 4px;
+    font-size: 12px;
+  }
+}
