@@ -19,70 +19,57 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function select(id: string) {
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: id } });
-}
-
 function click(name: string) {
   fireEvent.click(screen.getByRole('button', { name }));
 }
 
-it('lists all 39 distinct entries and keeps source-only APIs out of the published example', () => {
+it('exposes only four drag targets with matching usage examples', () => {
   render(<Demo wallpaper="" />);
-  expect(new Set(scenarios.map(s => s.id)).size).toBe(39);
-  expect(screen.getAllByRole('option')).toHaveLength(39);
-  select('Camera');
-  const usage = document.querySelector('#selected-usage')!;
-  expect(usage.textContent).toContain('NSCameraUsageDescription');
-  expect(usage.textContent).toContain('Permission::Camera.request()');
-  expect(usage.textContent).toContain('--features camera');
-  expect(usage.textContent).not.toContain('@0.1.0');
-  select('Accessibility');
-  expect(usage.textContent).toContain('mac-permission-guide@0.1.0 --features accessibility');
-  expect(usage.textContent).toContain('Permission::Accessibility.open_settings()');
+  const choices = screen.getByRole('group', { name: '选择拖动权限' });
+  expect(within(choices).getAllByRole('button').map(b => b.textContent))
+    .toEqual(['屏幕录制', '辅助功能', '输入监控', '完全磁盘访问']);
+  for (const scenario of scenarios) {
+    click(scenario.label);
+    const usage = document.querySelector('#selected-usage')!.textContent;
+    expect(usage).toContain(`Permission::${scenario.id}.open_settings()`);
+    expect(usage).toContain(`MPGOpenSettings(MPG${scenario.id})`);
+    if (scenario.feature)
+      expect(usage).toContain(`--features ${scenario.feature}`);
+    expect(screen.getByText(`开启${scenario.label}权限`)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }
+});
+
+it('falls back to screen recording for retired links and resets when switching panes', () => {
+  window.history.replaceState(null, '', '/?permission=Camera');
+  render(<Demo wallpaper="" />);
+  expect(screen.getByText('开启屏幕录制权限')).toBeTruthy();
+  click('拖动或点击添加星图');
+  click('输入监控');
+  expect(screen.queryByRole('switch', { name: '允许星图使用输入监控' })).toBeNull();
+  expect(window.location.search).toBe('?permission=InputMonitoring');
+  expect(document.querySelector('#selected-usage')!.textContent).not.toContain('@0.1.0');
+});
+
+it.each(scenarios.slice(0, 3))('detects the switch for $id after adding the app', ({ id, label }) => {
+  render(<Demo wallpaper="" />);
+  click(label);
+  click('拖动或点击添加星图');
+  const name = id === 'ScreenRecording' ? '允许星图录制屏幕' : `允许星图使用${label}`;
+  const toggle = screen.getByRole('switch', { name });
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(toggle);
+  expect(screen.queryByRole('button', { name: '关闭引导' })).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('已检测到');
 });
 
 it('keeps the full-disk panel open until dismissed and leaves verification to the app', () => {
   render(<Demo wallpaper="" />);
-  select('FullDiskAccess');
+  click('完全磁盘访问');
   click('拖动或点击添加星图');
   fireEvent.click(screen.getByRole('switch', { name: '允许星图使用完全磁盘访问' }));
   click('关闭引导');
   click('返回应用');
   click('备份资料');
   expect(screen.getByRole('status').textContent).toContain('仅代表本次操作');
-});
-
-it('allows denial, subsequent management and a limited photo grant', () => {
-  render(<Demo wallpaper="" />);
-  select('Microphone');
-  click('录制旁白');
-  click('不允许');
-  expect(screen.getByRole('status').textContent).toContain('拒绝');
-  click('打开设置');
-  fireEvent.click(screen.getByRole('switch'));
-  expect(screen.getByRole('status').textContent).toContain('已获准');
-  select('Photos');
-  click('导入照片');
-  fireEvent.click(within(screen.getByRole('dialog')).getByText('仅允许所选照片'));
-  expect(screen.getByRole('status').textContent).toContain('部分');
-});
-
-it('distinguishes opening a pane from requesting file access', () => {
-  render(<Demo wallpaper="" />);
-  select('Documents');
-  click('打开文稿');
-  click('不允许');
-  click('打开设置');
-  expect(screen.queryByRole('dialog')).toBeNull();
-  click('返回星图验证');
-  click('打开文稿');
-  expect(screen.getByRole('status').textContent).toContain('失败');
-  click('打开设置');
-  fireEvent.click(screen.getByRole('switch'));
-  click('返回星图验证');
-  click('打开文稿');
-  expect(screen.getByRole('status').textContent).toContain('模拟成功');
-  click('重新演示');
-  expect(screen.getByRole('status').textContent).toContain('首次访问');
 });

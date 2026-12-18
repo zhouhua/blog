@@ -156,7 +156,7 @@ const list: Project[] = [
     type: 'web',
   },
   {
-    description: 'macOS 权限引导库，支持 AppKit、Rust 和 React。切换权限，体验拖动授权、系统弹窗和手动确认。',
+    description: '把应用图标拖入 macOS 系统设置，手动开启屏幕录制、辅助功能、输入监控或完全磁盘访问权限。',
     group: 'Rust 项目',
     link: '/projects/mac-permission-guide',
     name: 'mac-permission-guide',
