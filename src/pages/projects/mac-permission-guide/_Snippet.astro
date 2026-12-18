@@ -1,0 +1,66 @@
+---
+import { Code } from 'astro:components';
+
+type Props = {
+  code: string;
+  lang: 'bash' | 'objective-c' | 'rust' | 'tsx';
+  title: string;
+};
+const { code, lang, title } = Astro.props;
+---
+
+<mpg-snippet>
+  <div>
+    <span>{title}</span>
+    <button type="button" aria-live="polite">复制</button>
+  </div>
+  <Code code={code} lang={lang} theme="github-dark-high-contrast" />
+</mpg-snippet>
+
+<script>
+  class Snippet extends HTMLElement {
+    connectedCallback() {
+      const button = this.querySelector('button')!;
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(this.querySelector('code')!.textContent ?? '');
+          button.textContent = '已复制';
+        }
+        catch {
+          button.textContent = '请手动复制';
+        }
+        setTimeout(() => {
+          button.textContent = '复制';
+        }, 1800);
+      };
+    }
+  }
+  if (!customElements.get('mpg-snippet'))
+    customElements.define('mpg-snippet', Snippet);
+</script>
+
+<style>
+mpg-snippet {
+  display: block;
+  margin-block: 14px 22px;
+  border-radius: 13px;
+  overflow: hidden;
+  color: #c7d1dc;
+  background: #171a20;
+  font-size: 13px;
+}
+div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 18px;
+  border-bottom: 1px solid #ffffff24;
+}
+button { cursor: pointer; color: #b5d9ff; }
+button:hover { text-decoration: underline; }
+mpg-snippet :global(pre) {
+  overflow: auto;
+  padding: 16px 18px;
+  font: 13px/1.75 ui-monospace, Menlo, monospace;
+}
+</style>

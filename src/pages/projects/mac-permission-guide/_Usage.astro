@@ -1,0 +1,105 @@
+---
+import { appkit, react, rust, tauri } from './_examples';
+import Snippet from './_Snippet.astro';
+
+const cargo = 'cargo add mac-permission-guide@0.1.0';
+const repo = 'https://github.com/zhouhua/mac-permission-guide';
+---
+
+<section id="usage">
+  <h2>接入指南</h2>
+  <p><code>mac-permission-guide</code> 用 AppKit 显示浮条，图标和名称来自当前应用。请在打包好的 <code>.app</code> 中测试拖动。命令行程序没有可供拖动的应用包。</p>
+  <fieldset>
+    <legend class="sr-only">选择接入方式</legend>
+    <input type="radio" name="binding" id="rust" checked /><label for="rust">Rust</label>
+    <input type="radio" name="binding" id="tauri" /><label for="tauri">Tauri 2 + React</label>
+    <input type="radio" name="binding" id="native" /><label for="native">AppKit</label>
+
+    <div class="rust">
+      <h3>安装 Rust 库</h3>
+      <Snippet title="在 Cargo 项目目录运行" lang="bash" code={cargo} />
+      <h3>把引导绑定到按钮</h3>
+      <p>在 AppKit 主线程调用下面两个函数。从其他线程调用会返回 <code>WrongThread</code>。</p>
+      <Snippet title="Rust · 屏幕录制" lang="rust" code={rust} />
+      <p>要提前关闭浮条，调用 <code>Permission::ScreenRecording.dismiss()</code>。这会结束引导，已开启的权限保持不变。</p>
+      <h3>可选的辅助功能权限</h3>
+      <p>启用特性后，把示例中的 <code>Permission::ScreenRecording</code> 换成 <code>Permission::Accessibility</code>。</p>
+      <Snippet title="启用辅助功能" lang="bash" code={`${cargo} --features accessibility`} />
+    </div>
+
+    <div class="tauri">
+      <h3>安装原生库与 React 适配层</h3>
+      <p>下面以 Tauri 2 和 React 18+ 为例。React 组件通过宿主命令访问系统，普通网页无法调用 Mac 的授权接口。</p>
+      <Snippet
+        title="在前端项目根目录运行"
+        lang="bash"
+        code={`(cd src-tauri && ${cargo})\nnpm install mac-permission-guide-react@0.1.0 @tauri-apps/api@2`}
+      />
+      <p>如果类型检查提示缺少 <code>Symbol.asyncDispose</code>，请在 TypeScript 的 <code>compilerOptions.lib</code> 列表中追加
+        <code>ESNext.Disposable</code>，保留原有的 DOM 和 ECMAScript 配置。
+      </p>
+      <h3>在主线程打开设置或读取状态</h3>
+      <p>把命令放在现有的 Tauri 入口文件中。示例只允许名为 <code>main</code> 的窗口调用，请按项目配置限定受信任的本地窗口。</p>
+      <Snippet title="src-tauri/src/lib.rs" lang="rust" code={tauri} />
+      <p>把命令加入现有的 <code>generate_handler!</code> 列表。首次注册时，在 Builder 上添加这一行。</p>
+      <Snippet title="Tauri Builder" lang="rust" code=".invoke_handler(tauri::generate_handler![screen_recording])" />
+      <h3>在设置页渲染权限行</h3>
+      <p>把适配器定义在组件外，避免每次渲染都重新创建。将 <code>&lt;RecordingAccess /&gt;</code> 放进设置页后，点击「去授权」就会调用上面的命令。</p>
+      <Snippet title="RecordingAccess.tsx" lang="tsx" code={react} />
+      <p>引导期间组件每 1.5 秒检查一次，窗口重新获得焦点时也会刷新。只有 <code>guide.status === 'granted'</code> 才表示已授权。</p>
+    </div>
+
+    <div class="native">
+      <h3>把原生文件加入 Xcode</h3>
+      <p>从 <a href={`${repo}/tree/v0.1.0/native`}>native 目录</a>下载 PermissionGuide.h 和 PermissionGuide.m，
+        加入应用 target，开启 ARC，链接 AppKit、CoreGraphics、Foundation 和 QuartzCore。
+      </p>
+      <Snippet title="Objective-C · 在主线程调用" lang="objective-c" code={appkit} />
+      <p>需要辅助功能时，在预处理器宏中加入 <code>MPG_ACCESSIBILITY=1</code>，
+        链接 ApplicationServices，再使用 <code>MPGAccessibility</code>。
+      </p>
+    </div>
+  </fieldset>
+
+  <h3>怎样判断授权生效？</h3>
+  <p><code>required</code> 表示尚未授权，<code>guiding</code> 表示正在引导。用户亲自打开开关后，macOS 可能要求验证身份或重启应用。
+    再次查询得到 <code>granted</code> 才能确认授权生效。平台不支持时返回 <code>unsupported</code>。
+  </p>
+  <nav aria-label="源码和依赖包">
+    <a href={repo}>GitHub 源码 ↗</a>
+    <a href="https://crates.io/crates/mac-permission-guide">crates.io ↗</a>
+    <a href="https://www.npmjs.com/package/mac-permission-guide-react">npm ↗</a>
+  </nav>
+</section>
+
+<style>
+section {
+  margin: 42px auto 0;
+  max-width: 760px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 90px;
+}
+h2 { font-size: clamp(20px, 4vw, 26px); font-weight: 700; margin-bottom: 12px; line-height: 1.4; }
+h3 { font-size: 18px; font-weight: 600; margin: 25px 0 8px; }
+p { opacity: .88; }
+code { font-size: .89em; padding: .12em .28em; border-radius: 5px;
+  background: color-mix(in srgb, currentColor 7%, transparent); }
+fieldset { min-width: 0; margin-top: 24px; }
+input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label {
+  display: inline-block;
+  border-radius: 9px;
+  cursor: pointer;
+  padding: 6px clamp(8px, 2vw, 17px);
+  font-size: 14px;
+  font-weight: 550;
+}
+input:checked + label { background: #1666d4; color: white; }
+input:focus-visible + label { outline: 2px solid currentColor; outline-offset: 3px; }
+label:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+fieldset > div { display: none; }
+#rust:checked ~ .rust, #tauri:checked ~ .tauri, #native:checked ~ .native { display: block; }
+a { text-decoration: underline; text-underline-offset: .22em; }
+nav { display: flex; gap: 22px; margin-top: 26px; font-size: 14px; flex-wrap: wrap; }
+</style>

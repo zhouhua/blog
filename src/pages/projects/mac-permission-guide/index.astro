@@ -5,6 +5,7 @@ import projects from '@content/projects/list';
 import PageLayout from '@layouts/PageLayout.astro';
 import { getImage } from 'astro:assets';
 import Demo from './_index';
+import Usage from './_Usage.astro';
 
 const wallpaper = await getImage({ format: 'webp', src: lake, width: 1840 });
 const { description, name } = projects.find(item => item.link === '/projects/mac-permission-guide')!;
@@ -18,15 +19,7 @@ const { description, name } = projects.find(item => item.link === '/projects/mac
       <Demo wallpaper={wallpaper.src} client:only="react">
         <div slot="fallback" class="min-h-[540px] rounded-2xl bg-black/5" />
       </Demo>
-      <div class="mx-auto mt-10 max-w-3xl space-y-4 leading-7">
-        <h2 class="text-xl font-bold">接入 mac-permission-guide</h2>
-        <p>点击应用里的「去授权」后，AppKit 会在系统设置旁显示当前应用的图标。切到其他应用时，浮条会暂时隐藏。检测到授权生效后，浮条自动关闭。</p>
-        <p>Rust 应用在主线程调用 <code>Permission::ScreenRecording.open_settings()</code>，随后用 <code>status()</code> 检查结果。
-          需要辅助功能时，可启用 <code>accessibility</code> 特性。React 组件通过宿主提供的接口读取状态。
-        </p>
-        <p>实际操作时，macOS 可能要求验证身份或重启应用。请按系统提示完成操作，再检查权限。</p>
-        <a class="underline" href="https://github.com/zhouhua/mac-permission-guide">在 GitHub 查看源码与接入示例 →</a>
-      </div>
+      <Usage />
     </div>
   </Container>
 </PageLayout>

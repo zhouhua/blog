@@ -12,10 +12,10 @@ import {
   Fingerprint,
   Globe,
   Hand,
-  Hourglass,
   Minus,
   Monitor,
   Moon,
+  MoveDiagonal,
   Plus,
   RotateCcw,
   Search,
@@ -27,16 +27,17 @@ import {
   X,
 } from 'lucide-react';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { Dock, MenuBar, type View } from './_DesktopChrome';
 import styles from './demo.module.css';
 
 const settings = [
   [Wifi, 'Wi-Fi', '#008aff'],
   [Bluetooth, '蓝牙', '#008aff'],
   [Globe, '网络', '#008aff'],
+  [BatteryFull, '电池', '#30c759'],
   [Bell, '通知', '#ff3b43'],
   [Volume2, '声音', '#fc335b'],
   [Moon, '专注模式', '#6357cf'],
-  [Hourglass, '屏幕使用时间', '#5856d6'],
   [Cog, '通用', '#88898f'],
   [Sun, '外观', '#303136'],
   [Accessibility, '辅助功能', '#177efd'],
@@ -75,24 +76,31 @@ function Sidebar() {
   );
 }
 
-function TrafficLights({ close }: { close: () => void }) {
+interface WindowControls {
+  close: () => void;
+  minimize?: () => void;
+  zoom?: () => void;
+}
+
+function TrafficLights({ close, minimize, zoom }: WindowControls) {
   return (
     <div className={styles.lights}>
       <button aria-label="关闭窗口" onClick={close}><X size={9} /></button>
-      <i />
-      <i />
+      <button aria-label="最小化" disabled={!minimize} onClick={minimize}><Minus size={9} /></button>
+      <button aria-label="切换窗口大小" disabled={!zoom} onClick={zoom}><MoveDiagonal size={8} /></button>
     </div>
   );
 }
 
 interface Point { x: number; y: number }
-type View = 'app' | 'choose' | 'finder' | 'settings';
 type Permission = 'added' | 'granted' | 'missing';
 
 function Desktop({ wallpaper }: { wallpaper: string }) {
   const [view, setView] = useState<View>('settings');
   const [permission, setPermission] = useState<Permission>('missing');
   const [guiding, setGuiding] = useState(true);
+  const [hidden, setHidden] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const [cursor, setCursor] = useState<null | Point>(null);
   const [over, setOver] = useState(false);
   const [missed, setMissed] = useState(false);
@@ -117,7 +125,7 @@ function Desktop({ wallpaper }: { wallpaper: string }) {
 
   function add() {
     setMissed(false);
-    setView('settings');
+    selectView('settings');
     if (!added)
       setPermission('added');
     requestAnimationFrame(() => toggleRef.current?.focus({ preventScroll: true }));
@@ -154,14 +162,25 @@ function Desktop({ wallpaper }: { wallpaper: string }) {
     const x = e.clientX - startRef.current.x - offset.x;
     const y = e.clientY - startRef.current.y - offset.y;
     const dx = Math.min(area.right - win.right - 6, Math.max(area.left + 6 - win.left, x));
-    const dy = Math.min(area.bottom - win.bottom - 6, Math.max(area.top + 32 - win.top, y));
+    const dy = Math.min(area.bottom - win.bottom - 76, Math.max(area.top + 32 - win.top, y));
     setOffset({ x: offset.x + dx, y: offset.y + dy });
   }
 
+  function selectView(next: View) {
+    if (next !== 'app')
+      setHidden(false);
+    setView(next);
+  }
+
   function backToApp() {
-    setView('app');
+    selectView('app');
     setMissed(false);
     cancelDrag();
+  }
+
+  function resizeWindow() {
+    setOffset({ x: 0, y: 0 });
+    setZoomed(!zoomed);
   }
 
   function hint() {
@@ -225,136 +244,141 @@ function Desktop({ wallpaper }: { wallpaper: string }) {
             <stop offset="1" stopColor="#ffadd8" />
           </linearGradient>
         </svg>
-        <div className={styles.menu} aria-hidden="true">
-          <strong>{view === 'app' ? '星图' : view === 'finder' ? '访达' : '系统设置'}</strong>
-          <span>文件</span>
-          <span>编辑</span>
-          <span>显示</span>
-          <span>窗口</span>
-          <span>帮助</span>
-          <BatteryFull size={21} />
-          <Wifi size={16} />
-          <Search size={15} />
-          <SlidersHorizontal size={15} />
-          10:09
-        </div>
-        {view === 'app'
-          ? (
-              <div className={styles.host}>
-                <AppIcon />
-                <strong>星图</strong>
-                <div>
-                  屏幕录制权限
-                  <small>{granted ? '已授权' : '待授权'}</small>
-                  <button onClick={() => {
-                    setGuiding(!granted);
-                    setView('settings');
-                  }}
-                  >
-                    {granted ? '管理权限' : '去授权'}
-                  </button>
-                </div>
-              </div>
-            )
-          : (
-              <div ref={frameRef} className={styles.frame} style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+        <MenuBar view={view} />
+        {!(view === 'app' && hidden) && (
+          <div ref={frameRef} className={styles.frame} data-zoomed={zoomed} style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+            <div
+              className={styles.settings}
+              ref={(el) => {
+                if (el)
+                  el.inert = view === 'choose' || view === 'app';
+              }}
+            >
+              <Sidebar />
+              <div className={styles.main}>
                 <div
-                  className={styles.settings}
-                  ref={(el) => {
-                    if (el)
-                      el.inert = view === 'choose';
+                  className={styles.heading}
+                  onDoubleClick={resizeWindow}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 || !e.isPrimary)
+                      return;
+                    startRef.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
+                    e.currentTarget.setPointerCapture(e.pointerId);
                   }}
+                  onPointerMove={moveWindow}
+                  onLostPointerCapture={cancelDrag}
                 >
-                  <Sidebar />
-                  <div className={styles.main}>
-                    <div
-                      className={styles.heading}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 || !e.isPrimary)
-                          return;
-                        startRef.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                      }}
-                      onPointerMove={moveWindow}
-                      onLostPointerCapture={cancelDrag}
-                    >
-                      <ChevronLeft size={19} />
-                      <ChevronRight size={19} />
-                      屏幕与系统音频录制
+                  <span>
+                    <ChevronLeft size={17} />
+                    <ChevronRight size={17} />
+                  </span>
+                  屏幕与系统音频录制
+                </div>
+                <TrafficLights
+                  close={() => {
+                    setGuiding(false);
+                    setHidden(true);
+                    backToApp();
+                  }}
+                  minimize={() => {
+                    setHidden(true);
+                    backToApp();
+                  }}
+                  zoom={resizeWindow}
+                />
+                <strong>屏幕录制与系统音频</strong>
+                <p>即使正在使用其他应用程序，也允许下面的应用程序录制屏幕内容和音频。</p>
+                <div className={styles.list} ref={listRef} data-over={over}>
+                  <div className={styles.row}>
+                    <img src={chrome.src} alt="" width="22" height="22" draggable={false} />
+                    Google Chrome
+                    <button
+                      role="switch"
+                      aria-label="Google Chrome 屏幕录制"
+                      aria-checked={chromeEnabled}
+                      onClick={() => setChromeEnabled(!chromeEnabled)}
+                    />
+                  </div>
+                  <div className={styles.row}>
+                    <span className={styles.video}><Video size={15} fill="white" /></span>
+                    视频会议
+                    <button
+                      role="switch"
+                      aria-label="视频会议屏幕录制"
+                      aria-checked={meetingEnabled}
+                      onClick={() => setMeetingEnabled(!meetingEnabled)}
+                    />
+                  </div>
+                  {added && (
+                    <div className={styles.row} data-new={!granted}>
+                      <AppIcon />
+                      星图
+                      <button
+                        ref={toggleRef}
+                        role="switch"
+                        aria-label="允许星图录制屏幕"
+                        aria-checked={granted}
+                        onClick={() => {
+                          setPermission(granted ? 'added' : 'granted');
+                          setGuiding(false);
+                        }}
+                      />
                     </div>
-                    <TrafficLights close={backToApp} />
-                    <strong>屏幕录制与系统音频</strong>
-                    <p>即使正在使用其他应用程序，也允许下面的应用程序录制屏幕内容和音频。</p>
-                    <div className={styles.list} ref={listRef} data-over={over}>
-                      <div className={styles.row}>
-                        <img src={chrome.src} alt="" width="22" height="22" draggable={false} />
-                        Google Chrome
-                        <button
-                          role="switch"
-                          aria-label="Google Chrome 屏幕录制"
-                          aria-checked={chromeEnabled}
-                          onClick={() => setChromeEnabled(!chromeEnabled)}
-                        />
-                      </div>
-                      <div className={styles.row}>
-                        <span className={styles.video}><Video size={15} fill="white" /></span>
-                        视频会议
-                        <button
-                          role="switch"
-                          aria-label="视频会议屏幕录制"
-                          aria-checked={meetingEnabled}
-                          onClick={() => setMeetingEnabled(!meetingEnabled)}
-                        />
-                      </div>
-                      {added && (
-                        <div className={styles.row} data-new={!granted}>
-                          <AppIcon />
-                          星图
-                          <button
-                            ref={toggleRef}
-                            role="switch"
-                            aria-label="允许星图录制屏幕"
-                            aria-checked={granted}
-                            onClick={() => {
-                              setPermission(granted ? 'added' : 'granted');
-                              setGuiding(false);
-                            }}
-                          />
-                        </div>
-                      )}
-                      <div className={styles.tools}>
-                        <button aria-label="添加应用" onClick={() => setView('choose')}><Plus size={15} /></button>
-                        <button aria-label="移除星图" disabled={!added} onClick={() => setPermission('missing')}><Minus size={15} /></button>
-                      </div>
-                    </div>
-                    <strong>仅系统音频录制</strong>
-                    <p>允许下面的应用程序访问和录制系统音频。</p>
-                    <div className={styles.empty} aria-hidden="true">
-                      无项目
-                      <div className={styles.tools}>
-                        <Plus size={14} />
-                        <Minus size={14} />
-                      </div>
-                    </div>
-                    <CircleHelp className={styles.help} size={18} />
+                  )}
+                  <div className={styles.tools}>
+                    <button aria-label="添加应用" onClick={() => selectView('choose')}><Plus size={15} /></button>
+                    <button aria-label="移除星图" disabled={!added} onClick={() => setPermission('missing')}><Minus size={15} /></button>
                   </div>
                 </div>
-                {panel && (
-                  <div className={styles.panel}>
-                    {appTile}
-                    <div>
-                      <strong>开启屏幕录制权限</strong>
-                      <p>将左侧图标拖入列表，打开对应开关。</p>
-                      <button onClick={() => setView('finder')}>在访达中显示应用</button>
-                    </div>
-                    <button className={styles.close} aria-label="关闭引导" onClick={() => setGuiding(false)}><X size={11} /></button>
+                <strong>仅系统音频录制</strong>
+                <p>允许下面的应用程序访问和录制系统音频。</p>
+                <div className={styles.empty} aria-hidden="true">
+                  无项目
+                  <div className={styles.tools}>
+                    <Plus size={14} />
+                    <Minus size={14} />
                   </div>
-                )}
+                </div>
+                <CircleHelp className={styles.help} size={18} />
+              </div>
+            </div>
+            {panel && (
+              <div className={styles.panel}>
+                {appTile}
+                <div>
+                  <strong>开启屏幕录制权限</strong>
+                  <p>将左侧图标拖入列表，打开对应开关。</p>
+                  <button onClick={() => selectView('finder')}>在访达中显示应用</button>
+                </div>
+                <button className={styles.close} aria-label="关闭引导" onClick={() => setGuiding(false)}><X size={11} /></button>
               </div>
             )}
+          </div>
+        )}
+        {view === 'app' && (
+          <>
+            {!hidden && <button className={styles.switchBack} aria-label="返回系统设置" onClick={() => selectView('settings')} />}
+            <div className={styles.host}>
+              <AppIcon />
+              <strong>星图</strong>
+              <div>
+                屏幕录制权限
+                <small>{granted ? '已授权' : '待授权'}</small>
+                <button onClick={() => {
+                  setGuiding(!granted);
+                  selectView('settings');
+                }}
+                >
+                  {granted ? '管理权限' : '去授权'}
+                </button>
+              </div>
+            </div>
+
+          </>
+        )}
         {view === 'finder' && (
           <div className={styles.browser}>
-            <TrafficLights close={() => setView('settings')} />
+            <TrafficLights close={() => selectView('settings')} />
             <strong>应用程序</strong>
             {appTile}
           </div>
@@ -362,18 +386,29 @@ function Desktop({ wallpaper }: { wallpaper: string }) {
         {view === 'choose' && (
           <div className={styles.scrim}>
             <div className={styles.finder}>
-              <TrafficLights close={() => setView('settings')} />
+              <TrafficLights close={() => selectView('settings')} />
               <strong>应用程序</strong>
               <button onClick={add}>
                 <AppIcon />
                 <span>星图.app</span>
               </button>
               <div>
-                <button onClick={() => setView('settings')}>取消</button>
+                <button onClick={() => selectView('settings')}>取消</button>
                 <button onClick={add}>打开</button>
               </div>
             </div>
           </div>
+        )}
+        {view !== 'choose' && (
+          <Dock
+            view={view}
+            icon={<AppIcon />}
+            select={(target) => {
+              if (target === 'app')
+                backToApp();
+              else selectView(target);
+            }}
+          />
         )}
         {cursor && (
           <div className={styles.drag} style={{ left: cursor.x, top: cursor.y }}>
@@ -402,6 +437,7 @@ export default function Demo({ wallpaper }: { wallpaper: string }) {
     <section className={styles.demo} aria-label="macOS 屏幕录制授权模拟">
       <div className={styles.caption}>
         <span>网页模拟 · 不会更改系统权限</span>
+        <a href="#usage">接入指南 ↓</a>
         <button onClick={() => setRound(round + 1)}>
           <RotateCcw size={14} />
           重新演示
