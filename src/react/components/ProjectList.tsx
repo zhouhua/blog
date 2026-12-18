@@ -5,14 +5,15 @@ import ProjectIcon from './ProjectIcon';
 
 const EXTERNAL_LINK_RE = /^https?:/;
 
-const GROUP_ORDER = ['开源库', 'AI 应用', 'Obsidian 插件', '设计工具', 'demo/工具', '其他项目'];
+const LANGUAGE_GROUPS = ['Rust 项目', 'TypeScript 项目'];
+const GROUP_ORDER = [...LANGUAGE_GROUPS, 'AI 应用', 'Obsidian 插件', '设计工具', 'demo/工具'];
 
 const GROUP_EN: Record<string, string> = {
   'AI 应用': 'AI APPS',
   'demo/工具': 'DEMO / TOOLS',
   'Obsidian 插件': 'OBSIDIAN',
-  '其他项目': 'OTHERS',
-  '开源库': 'OPEN SOURCE',
+  'Rust 项目': 'RUST',
+  'TypeScript 项目': 'TYPESCRIPT',
   '设计工具': 'DESIGN TOOLS',
 };
 
@@ -28,7 +29,8 @@ function ProjectList() {
       if (!groupMap.has(group)) {
         groupMap.set(group, []);
       }
-      groupMap.get(group)!.push(project);
+      const directRepo = LANGUAGE_GROUPS.includes(group) && project.link.startsWith('https://github.com/');
+      groupMap.get(group)!.push(directRepo && !project.repository ? { ...project, repository: project.link } : project);
     });
 
     const result = GROUP_ORDER.map(group => ({
@@ -206,6 +208,7 @@ function ProjectList() {
           margin-left: auto;
         }
         @media (max-width: 480px) {
+          .group-header[data-language] .group-en { display: none; }
           .proj-name { font-size: 0.88rem; }
           .proj-desc { font-size: 0.78rem; }
         }
@@ -215,7 +218,7 @@ function ProjectList() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3rem' }}>
           {allGroups.map(({ group, items }) => (
             <section key={group}>
-              <div className="group-header">
+              <div className="group-header" data-language={LANGUAGE_GROUPS.includes(group) || undefined}>
                 <span className="group-zh">{group}</span>
                 <span className="group-en">{GROUP_EN[group] ?? group.toUpperCase()}</span>
                 <span className="group-count">
@@ -242,7 +245,13 @@ function ProjectList() {
                       </span>
                     </a>
                     {repository && (
-                      <a className="proj-repository" href={repository} aria-label={`查看 ${name} 的 GitHub 源码`}>
+                      <a
+                        className="proj-repository"
+                        href={repository}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`查看 ${name} 的 GitHub 源码`}
+                      >
                         GitHub ↗
                       </a>
                     )}

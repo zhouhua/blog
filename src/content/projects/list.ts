@@ -101,14 +101,14 @@ const list: Project[] = [
   },
   {
     description: 'Remark 插件，支持在 Markdown 中插入媒体（音乐、书籍、电影等）信息卡片',
-    group: '其他项目',
+    group: 'TypeScript 项目',
     link: 'https://github.com/zhouhua/remark-media-card',
     name: 'Remark Media Card',
     type: 'github',
   },
   {
     description: 'Gatsby Remark 插件，是对 Remark Media Card 插件的包装，以支持在 Gatsby 中使用',
-    group: '其他项目',
+    group: 'TypeScript 项目',
     link: 'https://github.com/zhouhua/remark-media-card-gatsby',
     name: 'Remark Media Card For Gatsby',
     type: 'gatsby',
@@ -157,7 +157,7 @@ const list: Project[] = [
   },
   {
     description: 'macOS 权限引导库，支持 AppKit、Rust 和 React。拖动应用图标，体验屏幕录制授权流程。',
-    group: '开源库',
+    group: 'Rust 项目',
     link: '/projects/mac-permission-guide',
     name: 'mac-permission-guide',
     repository: 'https://github.com/zhouhua/mac-permission-guide',
