@@ -1,26 +1,32 @@
 ---
 import Container from '@components/Container.astro';
-import ProjectTitle from '@components/ProjectTitle.astro';
+import lake from '@content/photos/2020/10-9/chaqia.jpg';
 import projects from '@content/projects/list';
 import PageLayout from '@layouts/PageLayout.astro';
+import { getImage } from 'astro:assets';
 import Demo from './_index';
 
+const wallpaper = await getImage({ format: 'webp', src: lake, width: 1840 });
 const { description, name } = projects.find(item => item.link === '/projects/mac-permission-guide')!;
 ---
 
 <PageLayout description={description} title={name}>
-  <ProjectTitle description={description} title={name} />
   <Container>
-    <div class="mx-auto max-w-3xl space-y-6 py-8 leading-7">
-      <p>在 Mac 上，点「打开系统设置」后，当前应用的图标会浮在设置窗口旁。你可以直接把它拖进权限列表，省去在访达里找应用的步骤。</p>
-      <Demo client:only="react" />
-      <h2 class="text-xl font-bold">接入 mac-permission-guide</h2>
-      <p>AppKit 负责显示浮条。
-        Rust 应用在主线程调用 <code>Permission::ScreenRecording.open_settings()</code>，随后用 <code>status()</code> 检查结果。
-        需要辅助功能时，可启用 <code>accessibility</code> 特性。
-      </p>
-      <p>可选的 React 组件通过宿主提供的接口读取状态。只有系统确认授权生效后，组件才会显示已授权。按系统提示完成身份验证或重启应用后，再检查一次。</p>
-      <a class="underline" href="https://github.com/zhouhua/mac-permission-guide">在 GitHub 查看源码与接入示例 →</a>
+    <div class="mx-auto max-w-[1024px] pt-8 pb-16 sm:pt-12">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-[40px] sm:leading-tight">{name}</h1>
+      <p class="mt-3 mb-6 opacity-75">{description}</p>
+      <Demo wallpaper={wallpaper.src} client:only="react">
+        <div slot="fallback" class="min-h-[540px] rounded-2xl bg-black/5" />
+      </Demo>
+      <div class="mx-auto mt-10 max-w-3xl space-y-4 leading-7">
+        <h2 class="text-xl font-bold">接入 mac-permission-guide</h2>
+        <p>点击应用里的「去授权」后，AppKit 会在系统设置旁显示当前应用的图标。切到其他应用时，浮条会暂时隐藏。检测到授权生效后，浮条自动关闭。</p>
+        <p>Rust 应用在主线程调用 <code>Permission::ScreenRecording.open_settings()</code>，随后用 <code>status()</code> 检查结果。
+          需要辅助功能时，可启用 <code>accessibility</code> 特性。React 组件通过宿主提供的接口读取状态。
+        </p>
+        <p>实际操作时，macOS 可能要求验证身份或重启应用。请按系统提示完成操作，再检查权限。</p>
+        <a class="underline" href="https://github.com/zhouhua/mac-permission-guide">在 GitHub 查看源码与接入示例 →</a>
+      </div>
     </div>
   </Container>
 </PageLayout>
