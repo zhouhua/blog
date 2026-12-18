@@ -5,13 +5,14 @@ import ProjectIcon from './ProjectIcon';
 
 const EXTERNAL_LINK_RE = /^https?:/;
 
-const GROUP_ORDER = ['AI 应用', 'Obsidian 插件', '设计工具', 'demo/工具', '其他项目'];
+const GROUP_ORDER = ['开源库', 'AI 应用', 'Obsidian 插件', '设计工具', 'demo/工具', '其他项目'];
 
 const GROUP_EN: Record<string, string> = {
   'AI 应用': 'AI APPS',
   'demo/工具': 'DEMO / TOOLS',
   'Obsidian 插件': 'OBSIDIAN',
   '其他项目': 'OTHERS',
+  '开源库': 'OPEN SOURCE',
   '设计工具': 'DESIGN TOOLS',
 };
 
@@ -61,13 +62,27 @@ function ProjectList() {
       <div className="mx-auto max-w-[680px]">
         <style>
           {`
+        .proj-row {
+          display: flex;
+          align-items: center;
+          border-bottom: 1px solid color-mix(in oklch, var(--color-border) 60%, transparent);
+        }
+        .proj-repository {
+          flex-shrink: 0;
+          padding: 0.7rem 0 0.7rem 0.75rem;
+          font-size: 0.8rem;
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
         .proj-item {
+          flex: 1;
+          min-width: 0;
+          overflow-wrap: anywhere;
           position: relative;
           display: flex;
           align-items: flex-start;
           gap: 0;
           padding: 0.7rem 0;
-          border-bottom: 1px solid color-mix(in oklch, var(--color-border) 60%, transparent);
           text-decoration: none;
           color: inherit;
           transition: color 0.2s ease;
@@ -206,26 +221,32 @@ function ProjectList() {
                 <span className="group-count">
                   {items.length}
                   {' '}
-                  projects
+                  {items.length === 1 ? 'project' : 'projects'}
                 </span>
               </div>
               <div>
-                {items.map(({ description, link, logo, name, type }, i) => (
-                  <a
-                    key={name}
-                    href={link}
-                    target={EXTERNAL_LINK_RE.test(link) ? '_blank' : '_self'}
-                    className="proj-item"
-                  >
-                    <span className="proj-num">{String(i + 1).padStart(2, '0')}</span>
-                    <span className="proj-icon">
-                      <ProjectIcon logo={logo} type={type} />
-                    </span>
-                    <span className="proj-body">
-                      <span className="proj-name">{name}</span>
-                      {description && <span className="proj-desc">{description}</span>}
-                    </span>
-                  </a>
+                {items.map(({ description, link, logo, name, repository, type }, i) => (
+                  <div className="proj-row" key={link}>
+                    <a
+                      href={link}
+                      target={EXTERNAL_LINK_RE.test(link) ? '_blank' : '_self'}
+                      className="proj-item"
+                    >
+                      <span className="proj-num">{String(i + 1).padStart(2, '0')}</span>
+                      <span className="proj-icon">
+                        <ProjectIcon logo={logo} type={type} />
+                      </span>
+                      <span className="proj-body">
+                        <span className="proj-name">{name}</span>
+                        {description && <span className="proj-desc">{description}</span>}
+                      </span>
+                    </a>
+                    {repository && (
+                      <a className="proj-repository" href={repository} aria-label={`查看 ${name} 的 GitHub 源码`}>
+                        GitHub ↗
+                      </a>
+                    )}
+                  </div>
                 ))}
               </div>
             </section>

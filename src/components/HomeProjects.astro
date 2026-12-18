@@ -3,7 +3,9 @@ import projects from '@content/projects/list';
 import { cn } from '@lib/utils';
 import ProjectIcon from '@react/components/ProjectIcon';
 
-const visible = projects.filter(p => !p.hidden && p.group !== '设计工具' && p.group !== 'demo/工具');
+const visible = projects
+  .filter(p => !p.hidden && p.group !== '设计工具' && p.group !== 'demo/工具')
+  .sort((a, b) => Number(Boolean(b.repository)) - Number(Boolean(a.repository)));
 ---
 
 <style>

@@ -8,6 +8,7 @@ export interface Project {
   type: Type;
   /** 项目专属 logo；有则优先于 type 图标 */
   logo?: string;
+  repository?: string;
   hidden?: boolean;
   group?: string;
 }
@@ -155,11 +156,12 @@ const list: Project[] = [
     type: 'web',
   },
   {
-    description: '把应用图标拖进系统设置，手动开启屏幕录制权限，查看检测结果',
-    group: '其他项目',
+    description: 'macOS 权限引导库，支持 AppKit、Rust 和 React。拖动应用图标，体验屏幕录制授权流程。',
+    group: '开源库',
     link: '/projects/mac-permission-guide',
-    name: 'macOS 权限引导',
-    type: 'web',
+    name: 'mac-permission-guide',
+    repository: 'https://github.com/zhouhua/mac-permission-guide',
+    type: 'github',
   },
 ];
 export default list;
