@@ -33,5 +33,21 @@ test('language groups link to each repository and preserve the permission demo',
     }
     const detail = load(await fetchPage(baseUrl, item.attr('href')));
     assert.equal(detail('main h1').text().trim(), name);
+
+    const guides = detail('#selected-usage [data-example]');
+    assert.equal(guides.length, 4);
+    assert.equal(guides.not('[hidden]').attr('data-example'), 'ScreenRecording');
+    for (const guide of guides.toArray()) {
+      const permission = detail(guide).attr('data-example');
+      const blocks = detail(guide).find('mpg-snippet pre.astro-code');
+      assert.equal(blocks.length, 7, permission);
+      assert.match(blocks.first().text(), /^cargo add mac-permission-guide( --features [a-z-]+)?$/);
+      assert.ok(blocks.text().includes(`Permission::${permission}.open_settings()`));
+      assert.ok(blocks.text().includes(`MPGOpenSettings(MPG${permission})`));
+      for (const block of blocks.toArray()) {
+        const colors = detail(block).find('code span[style]').map((_, el) => detail(el).attr('style')).get();
+        assert.ok(new Set(colors).size > 1, `Missing syntax highlighting for ${permission}`);
+      }
+    }
   });
 });

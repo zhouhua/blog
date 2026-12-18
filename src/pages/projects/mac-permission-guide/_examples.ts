@@ -1,19 +1,26 @@
-export const rust = `use mac_permission_guide::{Error, Permission, Status};
+import type { Scenario } from './_scenarios';
+
+export function examplesFor({ feature, id }: Scenario) {
+  const cargo = `cargo add mac-permission-guide${feature ? ` --features ${feature}` : ''}`;
+  const macro = feature && `MPG_${feature.toUpperCase().replaceAll('-', '_')}=1`;
+  const kind = id.charAt(0).toLowerCase() + id.slice(1);
+
+  const rust = `use mac_permission_guide::{Error, Permission, Status};
 
 // 仅在用户点击「去授权」时调用
 pub fn on_click() -> Result<Status, Error> {
-    Permission::ScreenRecording.open_settings()
+    Permission::${id}.open_settings()
 }
 
-// 应用重新获得焦点时调用，不弹出设置
-pub fn can_record() -> Result<bool, Error> {
-    Ok(Permission::ScreenRecording.status()? == Status::Granted)
+// 应用重新获得焦点时查询状态
+pub fn refresh() -> Result<Status, Error> {
+    Permission::${id}.status()
 }`;
 
-export const tauri = `use mac_permission_guide::Permission;
+  const tauri = `use mac_permission_guide::Permission;
 
 #[tauri::command]
-async fn screen_recording(
+async fn permission_guide(
     window: tauri::Window,
     open: bool,
 ) -> Result<&'static str, String> {
@@ -23,11 +30,11 @@ async fn screen_recording(
     }
     let (tx, mut rx) = tauri::async_runtime::channel(1);
     window.run_on_main_thread(move || {
-        let screen = Permission::ScreenRecording;
+        let permission = Permission::${id};
         let result = if open {
-            screen.open_settings()
+            permission.open_settings()
         } else {
-            screen.status()
+            permission.status()
         };
         let _ = tx.try_send(result);
     }).map_err(|e| e.to_string())?;
@@ -37,38 +44,41 @@ async fn screen_recording(
         .map_err(|e| format!("{e:?}"))
 }`;
 
-export const react = `import { invoke } from '@tauri-apps/api/core'
+  const react = `import { invoke } from '@tauri-apps/api/core'
 import {
   PermissionRow, usePermissionGuide,
   type PermissionAdapter, type PermissionStatus,
 } from 'mac-permission-guide-react'
 
-const screen = (open: boolean) =>
-  invoke<PermissionStatus>('screen_recording', { open })
+const permission = (open: boolean) =>
+  invoke<PermissionStatus>('permission_guide', { open })
 
 const adapter: PermissionAdapter = {
-  status: () => screen(false),
-  openSettings: () => screen(true),
+  status: () => permission(false),
+  openSettings: () => permission(true),
 }
 
-export function RecordingAccess() {
+export function AccessSettings() {
   const guide = usePermissionGuide(adapter)
   return (
     <>
-      <PermissionRow guide={guide} label="屏幕录制权限" locale="zh" />
+      <PermissionRow guide={guide} permission="${kind}" />
       {guide.failed && <button onClick={guide.refresh}>重新检测</button>}
     </>
   )
 }`;
 
-export const appkit = `#import "PermissionGuide.h"
+  const appkit = `#import "PermissionGuide.h"
 
 // 在主线程的按钮回调里调用
-MPGState openRecordingSettings(void) {
-    return MPGOpenSettings(MPGScreenRecording);
+MPGState openGuide(void) {
+    return MPGOpenSettings(MPG${id});
 }
 
 // 回到应用后检查结果
-int canRecord(void) {
-    return MPGReadStatus(MPGScreenRecording) == MPGGranted;
+MPGState refreshGuide(void) {
+    return MPGReadStatus(MPG${id});
 }`;
+
+  return { appkit, cargo, macro, react, rust, tauri };
+}

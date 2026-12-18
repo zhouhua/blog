@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { examplesFor } from './_examples';
 import Demo from './_index';
 import { scenarios } from './_scenarios';
 
@@ -8,7 +9,14 @@ beforeEach(() => {
     disconnect() {}
     observe() {}
   });
-  document.body.innerHTML = '<div id="selected-usage"></div>';
+  const usage = document.createElement('div');
+  usage.id = 'selected-usage';
+  for (const { id } of scenarios) {
+    const example = document.createElement('article');
+    example.dataset.example = id;
+    usage.append(example);
+  }
+  document.body.append(usage);
 });
 
 afterEach(() => {
@@ -30,11 +38,14 @@ it('exposes only four drag targets with matching usage examples', () => {
     .toEqual(['屏幕录制', '辅助功能', '输入监控', '完全磁盘访问']);
   for (const scenario of scenarios) {
     click(scenario.label);
-    const usage = document.querySelector('#selected-usage')!.textContent;
-    expect(usage).toContain(`Permission::${scenario.id}.open_settings()`);
-    expect(usage).toContain(`MPGOpenSettings(MPG${scenario.id})`);
-    if (scenario.feature)
-      expect(usage).toContain(`--features ${scenario.feature}`);
+    const shown = document.querySelectorAll<HTMLElement>('[data-example]:not([hidden])');
+    expect(Array.from(shown, el => el.dataset.example)).toEqual([scenario.id]);
+    const { appkit, cargo, react, rust, tauri } = examplesFor(scenario);
+    expect(rust).toContain(`Permission::${scenario.id}.open_settings()`);
+    expect(tauri).toContain(`Permission::${scenario.id};`);
+    expect(appkit).toContain(`MPGOpenSettings(MPG${scenario.id})`);
+    expect(react).toContain(`permission="${scenario.id[0]!.toLowerCase() + scenario.id.slice(1)}"`);
+    expect(cargo).toBe(`cargo add mac-permission-guide${scenario.feature ? ` --features ${scenario.feature}` : ''}`);
     expect(screen.getByText(`开启${scenario.label}权限`)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   }
@@ -48,7 +59,6 @@ it('falls back to screen recording for retired links and resets when switching p
   click('输入监控');
   expect(screen.queryByRole('switch', { name: '允许星图使用输入监控' })).toBeNull();
   expect(window.location.search).toBe('?permission=InputMonitoring');
-  expect(document.querySelector('#selected-usage')!.textContent).not.toContain('@0.1.0');
 });
 
 it.each(scenarios.slice(0, 3))('detects the switch for $id after adding the app', ({ id, label }) => {

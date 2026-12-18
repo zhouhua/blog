@@ -28,7 +28,6 @@ import {
 } from 'lucide-react';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { Dock, MenuBar, type View } from './_DesktopChrome';
-import Integration from './_Integration';
 import { type Scenario, scenarios } from './_scenarios';
 import styles from './demo.module.css';
 import ui from './scenario.module.css';
@@ -477,6 +476,13 @@ export default function Demo({ wallpaper }: { wallpaper: string }) {
   const [round, setRound] = useState(0);
   const [scenario, setScenario] = useState(initialScenario);
 
+  // Astro highlights the four examples at build time. Keep the selected tab
+  // when switching permissions or loading a shared link.
+  useEffect(() => {
+    for (const example of document.querySelectorAll<HTMLElement>('#selected-usage [data-example]'))
+      example.hidden = example.dataset.example !== scenario.id;
+  }, [scenario]);
+
   function choose(next: Scenario) {
     setScenario(next);
     const url = new URL(window.location.href);
@@ -506,7 +512,6 @@ export default function Demo({ wallpaper }: { wallpaper: string }) {
         </button>
       </div>
       <Desktop key={`${scenario.id}-${round}`} scenario={scenario} wallpaper={wallpaper} />
-      <Integration key={scenario.id} scenario={scenario} />
     </section>
   );
 }
