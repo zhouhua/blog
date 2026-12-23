@@ -6,10 +6,11 @@ import { I18nProvider } from '@react/components/I18nProvider';
 
 type Props = {
   title: string;
+  workspace?: boolean;
   description: string;
 };
 
-const { description, title } = Astro.props;
+const { description, title, workspace = false } = Astro.props;
 const year = new Date().getFullYear();
 ---
 
@@ -18,19 +19,21 @@ const year = new Date().getFullYear();
   <head>
     <Head description={description} title={title} />
   </head>
-  <body>
+  <body class={workspace ? 'colorModeTransition bg-bg text-foreground' : undefined}>
     <I18nProvider client:only="react">
       <slot />
     </I18nProvider>
-    <Docker client:only="react" />
-    <footer id="footer" class="fixed bottom-0 left-0 bg-secondary/95 text-bg backdrop-blur-sm w-full h-10">
-      <div class="leading-10 flex items-center justify-between max-w-[1200px] mx-auto px-8">
-        <div>Copyright © {year} | <a class="underline" href="/">周骅</a></div>
-        {/* eslint-disable-next-line react-dom/no-unsafe-target-blank */}
-        <a href="https://ko-fi.com/O5O2VXBAE" target="_blank">
-          <img height="32" style="border:0px;height:32px;" src={kofi.src} alt="Buy Me a Coffee at ko-fi.com" />
-        </a>
-      </div>
-    </footer>
+    {!workspace && <Docker client:only="react" />}
+    {!workspace && (
+      <footer id="footer" class="fixed bottom-0 left-0 bg-secondary/95 text-bg backdrop-blur-sm w-full h-10">
+        <div class="leading-10 flex items-center justify-between max-w-[1200px] mx-auto px-8">
+          <div>Copyright © {year} | <a class="underline" href="/">周骅</a></div>
+          {/* eslint-disable-next-line react-dom/no-unsafe-target-blank */}
+          <a href="https://ko-fi.com/O5O2VXBAE" target="_blank">
+            <img height="32" style="border:0px;height:32px;" src={kofi.src} alt="Buy Me a Coffee at ko-fi.com" />
+          </a>
+        </div>
+      </footer>
+    )}
   </body>
 </html>

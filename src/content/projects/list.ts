@@ -1,4 +1,5 @@
 import inkaraLogo from '../../assets/image/inkara-logo.png';
+import { basePath, repository } from '../../vendor/ai-lab/host/config';
 
 export type Type = 'gatsby' | 'github' | 'obsidian' | 'tool' | 'web';
 export interface Project {
@@ -13,6 +14,15 @@ export interface Project {
   group?: string;
 }
 
+export const aiLab: Project = {
+  description: '按能力试用浏览器本地模型，提示词和文件留在自己的电脑上',
+  group: 'AI 应用',
+  link: basePath,
+  name: '浏览器中的 AI 实验室',
+  repository,
+  type: 'web',
+};
+
 const list: Project[] = [
   {
     description: '在纸上书写，墨迹渗入后页面以手写笔迹浮现回答',
@@ -22,6 +32,7 @@ const list: Project[] = [
     name: '墨语 · inkara',
     type: 'web',
   },
+  aiLab,
   {
     description: '演示 font-feature-settings 的取值和效果',
     group: 'demo/工具',

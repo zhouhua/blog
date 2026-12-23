@@ -1,0 +1,25 @@
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    transform-origin: var(--radix-popover-content-transform-origin);
+    animation: appear 150ms var(--motion-ease);
+  }
+
+  .panel[data-state='closed'] {
+    pointer-events: none;
+    animation: dismiss var(--motion-press) ease-in forwards;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes dismiss {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}

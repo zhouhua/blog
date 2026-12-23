@@ -1,0 +1,24 @@
+---
+import { aiLab } from '@content/projects/list';
+import Minimal from '@layouts/Minimal.astro';
+import { CAPABILITY_SLUGS, DEFAULT_CAPABILITY } from '../../../vendor/ai-lab/core/_catalog';
+import AiLab from '../../../vendor/ai-lab/core/_index';
+import { isCapabilitySlug } from '../../../vendor/ai-lab/core/_logic';
+import { loadSamplePhotos } from './_loadPhotos';
+
+export function getStaticPaths() {
+  return CAPABILITY_SLUGS
+    .filter(slug => slug !== DEFAULT_CAPABILITY)
+    .map(capability => ({ params: { capability } }));
+}
+
+const slug = Astro.params.capability ?? '';
+if (!isCapabilitySlug(slug) || slug === DEFAULT_CAPABILITY)
+  return Astro.redirect('/projects/ai-lab');
+
+const photos = await loadSamplePhotos();
+const { description, name } = aiLab;
+---
+<Minimal workspace description={description} title={name}>
+  <AiLab capability={slug} photos={photos} client:only="react" />
+</Minimal>

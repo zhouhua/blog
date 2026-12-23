@@ -1,0 +1,12 @@
+---
+import { aiLab } from '@content/projects/list';
+import Minimal from '@layouts/Minimal.astro';
+import AiLab from '../../../vendor/ai-lab/core/_index';
+import { loadSamplePhotos } from './_loadPhotos';
+
+const { description, name } = aiLab;
+const photos = await loadSamplePhotos();
+---
+<Minimal workspace description={description} title={name}>
+  <AiLab capability="text-generation" photos={photos} client:only="react" />
+</Minimal>

@@ -1,11 +1,13 @@
 ---
-import projects from '@content/projects/list';
+import projects, { aiLab } from '@content/projects/list';
 import { cn } from '@lib/utils';
 import ProjectIcon from '@react/components/ProjectIcon';
 
+// Keep the lab next to inkara when its source link is present.
+const promote = (project: typeof aiLab) => Number(project !== aiLab && Boolean(project.repository));
 const visible = projects
   .filter(p => !p.hidden && p.group !== '设计工具' && p.group !== 'demo/工具')
-  .sort((a, b) => Number(Boolean(b.repository)) - Number(Boolean(a.repository)));
+  .sort((a, b) => promote(b) - promote(a));
 ---
 
 <style>

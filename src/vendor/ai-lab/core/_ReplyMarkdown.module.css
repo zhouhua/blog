@@ -1,0 +1,101 @@
+.reply {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  & > * + *,
+  & :is(li, blockquote) > * + * {
+    margin-top: 0.75em;
+  }
+
+  & :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 650;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+
+  & h1 {
+    font-size: 1.35em;
+  }
+  & h2 {
+    font-size: 1.2em;
+  }
+  & h3 {
+    font-size: 1.1em;
+  }
+  & p {
+    white-space: pre-line;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & :is(ul, ol) {
+    padding-inline-start: 1.5em;
+  }
+  & li + li {
+    margin-top: 0.25em;
+  }
+  & li::marker {
+    color: var(--muted-foreground);
+  }
+  & :global(.task-list-item) {
+    list-style: none;
+  }
+
+  & blockquote {
+    border-inline-start: 3px solid var(--border);
+    padding-inline-start: 1em;
+    color: var(--muted-foreground);
+  }
+
+  & a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  & code {
+    font-size: 0.9em;
+    white-space: pre-wrap;
+  }
+
+  & :not(pre) > code {
+    border-radius: 0.3em;
+    background: var(--muted);
+    padding: 0.12em 0.3em;
+  }
+
+  & pre {
+    overflow-x: auto;
+    border-radius: 0.75rem;
+    background: var(--muted);
+    padding: 1rem;
+    line-height: 1.55;
+  }
+
+  & pre code {
+    white-space: pre;
+  }
+
+  & table {
+    width: 100%;
+    font-size: 0.9em;
+    overflow-wrap: normal;
+  }
+
+  & th {
+    background: var(--muted);
+  }
+
+  & :is(th, td) {
+    border: 1px solid var(--border);
+    padding: 0.4em 0.75em;
+    text-align: start;
+  }
+
+  & hr {
+    border-color: var(--border);
+  }
+}

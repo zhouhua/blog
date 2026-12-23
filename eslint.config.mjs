@@ -19,6 +19,7 @@ export default config(
       'exports/**/*',
       'public/**/*',
       'src/react/ui/**/*',
+      'src/vendor/ai-lab/core/**/*',
     ],
     markdown: false,
     react: true,
