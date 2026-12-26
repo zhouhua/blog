@@ -17,6 +17,7 @@ export default function ModelPicker({
   cacheById,
   canLoad,
   capabilityLabel,
+  downloadIds,
   error,
   fileInputRef,
   gpuMessage,
@@ -29,12 +30,14 @@ export default function ModelPicker({
   onOpenChange,
   onPickDirectory,
   onPickHub,
+  onStop,
   onWebkitDirectory,
   open,
   pendingHighEnd,
   persistDir,
   progress,
   progressById,
+  removingIds,
   selectedId,
   selectedLabel,
   setPendingHighEnd,
@@ -43,6 +46,7 @@ export default function ModelPicker({
   cacheById: Record<string, ModelCacheInfo>;
   canLoad: boolean;
   capabilityLabel: string;
+  downloadIds: string[];
   error: string;
   fileInputRef: Ref<HTMLInputElement>;
   gpuMessage: string;
@@ -56,7 +60,9 @@ export default function ModelPicker({
   onPickDirectory: () => void;
   onPickHub: (model: CatalogModel) => void;
   onWebkitDirectory: (files: FileList | null) => void;
+  onStop: (model: CatalogModel) => void;
   open: boolean;
+  removingIds: string[];
   pendingHighEnd: CatalogModel | null;
   persistDir: boolean;
   progress: LoadProgress | null;
@@ -147,6 +153,8 @@ export default function ModelPicker({
               const cache = cacheById[model.id];
               const active = model.id === selectedId;
               const downloading = loadingIds.includes(model.id);
+              const stoppingAvailable = downloadIds.includes(model.id);
+              const removing = removingIds.includes(model.id);
               const currentLoad = downloading && model.id === loadingId;
               const rowProgress = progressById[model.id] ?? (downloading && model.id === loadingId ? progress : null);
               const rowDone = rowProgress?.ratio != null && rowProgress.ratio >= 1;
@@ -162,7 +170,7 @@ export default function ModelPicker({
                     <button
                       className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left"
                       aria-pressed={active || currentLoad}
-                      disabled={!canLoad && !active && !currentLoad}
+                      disabled={removing || (!canLoad && !active && !currentLoad)}
                       onClick={() => {
                         if (active)
                           onKeepCurrent();
@@ -213,8 +221,19 @@ export default function ModelPicker({
                             ? <HardDrive size={17} className="shrink-0 text-muted-foreground" />
                             : <Download size={17} className="shrink-0" />}
                     </button>
+                    {stoppingAvailable && (
+                      <button
+                        type="button"
+                        className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+                        aria-label={`${tr('停止下载')} ${model.label}`}
+                        title={tr('停止下载，保留已下载的文件')}
+                        onClick={() => onStop(model)}
+                      >
+                        <X size={17} />
+                      </button>
+                    )}
                     <AnimatePresence initial={false}>
-                      {cache && cache.state !== 'none' && (
+                      {(stoppingAvailable || (cache && cache.state !== 'none')) && (
                         <motion.div
                           key="delete"
                           className="shrink-0 overflow-hidden"
@@ -222,10 +241,10 @@ export default function ModelPicker({
                           transition={{ duration: reducedMotion ? 0 : 0.19, ease: 'easeOut' }}
                         >
                           <DeletePopover
-                            label={tr('删除已下载的模型')}
+                            label={tr(stoppingAvailable ? '停止并删除下载' : '删除已下载的模型')}
                             name={modelLabel(tr(model.label), model.dtype)}
-                            description={tr('删除后，下次使用需要重新下载。')}
-                            disabled={busy}
+                            description={tr(stoppingAvailable ? '停止下载并删除此模型已下载的文件？' : '删除后，下次使用需要重新下载。')}
+                            disabled={removing || (busy && active)}
                             onDelete={() => onDelete(model)}
                           />
                         </motion.div>

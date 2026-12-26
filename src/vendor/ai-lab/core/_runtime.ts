@@ -1,8 +1,8 @@
-import type { CatalogModel, VoiceOption } from './_catalog';
+import type { CatalogModel, SupertonicLanguage, VoiceOption } from './_catalog';
 import type { ReplyTiming } from './_logic';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import factoryUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
-import { HUB_CACHE_NAME } from './_cache';
+import { cacheUrlBelongsToRepo, HUB_CACHE_NAME } from './_cache';
 import {
   accumulateFileProgress,
   completeGeneratedText,
@@ -17,7 +17,6 @@ import {
 } from './_logic';
 
 const QUERY_SPLIT_RE = /[,，]/;
-const SUPERTONIC_CJK_RE = /[\u4E00-\u9FFF]/;
 const SUPERTONIC_SPACE_RE = /\s+/g;
 const SUPERTONIC_END_PUNCT_RE = /[!"'),.:;?\]}»…›。〉》」』】]$/;
 
@@ -38,6 +37,7 @@ export interface RunControls {
 
 export interface LoadedSession {
   interrupt?: (() => void) | undefined;
+  transcribeSegment?: ((samples: Float32Array, language?: string) => Promise<string>) | undefined;
   model: CatalogModel;
   dispose: () => Promise<void>;
   run: (input: RunInput, controls?: RunControls) => Promise<RunOutput>;
@@ -51,6 +51,7 @@ export interface RunInput {
   images?: string[] | undefined;
   audioUrl?: string | undefined;
   voice?: undefined | VoiceOption;
+  speechLanguage?: 'zh' | SupertonicLanguage | undefined;
   click?: { x: number; y: number } | undefined;
   query?: string | undefined;
   useLora?: boolean | undefined;
@@ -98,6 +99,8 @@ interface LocalFiles {
   files: Map<string, File>;
 }
 
+// Transformers.js exposes one fetch hook per realm, shared by concurrent pipelines.
+const downloads = new Map<string, AbortSignal>();
 let transformersEnvReady = false;
 
 async function loadTransformers() {
@@ -115,6 +118,15 @@ async function loadTransformers() {
         mjs: new URL(factoryUrl, location.href).href,
       };
     }
+    const fetchModel = transformers.env.fetch;
+    transformers.env.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      for (const [repo, signal] of downloads) {
+        if (cacheUrlBelongsToRepo(url, repo))
+          return fetchModel(input, { ...init, signal });
+      }
+      return fetchModel(input, init);
+    };
     transformersEnvReady = true;
   }
   return transformers;
@@ -158,23 +170,27 @@ async function readResponseWithProgress(
   return new Response(body, { headers: response.headers, status: response.status, statusText: response.statusText });
 }
 
-async function fetchHub(repo: string, path: string, onProgress?: ProgressFn): Promise<Response> {
-  return fetchHubUrl(hubUrl(repo, path), path, onProgress);
+async function fetchHub(repo: string, path: string, onProgress?: ProgressFn, signal?: AbortSignal) {
+  return fetchHubUrl(hubUrl(repo, path), path, onProgress, signal);
 }
 
-async function fetchHubUrl(url: string, label: string, onProgress?: ProgressFn): Promise<Response> {
+async function fetchHubUrl(url: string, label: string, onProgress?: ProgressFn, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const init = signal ? { signal } : {};
   try {
     if (typeof caches !== 'undefined') {
       const cache = await caches.open(HUB_CACHE_NAME);
       const cached = await cache.match(url);
+      signal?.throwIfAborted();
       if (cached) {
         onProgress?.({ file: label, ratio: 1, text: '' });
         return cached;
       }
-      const response = await fetch(url);
+      const response = await fetch(url, init);
       if (!response.ok)
         return response;
       const buffered = await readResponseWithProgress(response, label, onProgress);
+      signal?.throwIfAborted();
       try {
         await cache.put(url, buffered.clone());
       }
@@ -187,7 +203,8 @@ async function fetchHubUrl(url: string, label: string, onProgress?: ProgressFn):
   catch {
     // Cache API may be unavailable; fall through to a normal Hub fetch.
   }
-  return readResponseWithProgress(await fetch(url), label, onProgress);
+  signal?.throwIfAborted();
+  return readResponseWithProgress(await fetch(url, init), label, onProgress);
 }
 
 function reportProgress(
@@ -321,6 +338,7 @@ async function loadT2iOnnx(
   model: CatalogModel,
   local: LocalFiles | null,
   onProgress?: ProgressFn,
+  signal?: AbortSignal,
 ): Promise<LoadedSession> {
   const ort = await import('onnxruntime-web');
   const transformers = await loadTransformers();
@@ -333,7 +351,7 @@ async function loadT2iOnnx(
         throw new Error(`本地目录缺少 ${path}`);
       return file.arrayBuffer();
     }
-    const response = await fetchHub(model.source, path, onProgress);
+    const response = await fetchHub(model.source, path, onProgress, signal);
     if (!response.ok)
       throw new Error(`无法下载 ${path}`);
     return response.arrayBuffer();
@@ -486,6 +504,7 @@ async function loadDiffusers(
   local: LocalFiles | null,
   onProgress?: ProgressFn,
   useLora?: boolean,
+  signal?: AbortSignal,
 ): Promise<LoadedSession> {
   const diffusers = await import('@huggingface/diffusers');
   const availability = await (model.modular
@@ -499,7 +518,7 @@ async function loadDiffusers(
     : (input: RequestInfo | URL) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         const label = url.split('/').pop() ?? url;
-        return fetchHubUrl(url, label, onProgress);
+        return fetchHubUrl(url, label, onProgress, signal);
       };
   const loadOptions = {
     fetch: fetchImpl,
@@ -627,12 +646,13 @@ async function loadTransformersModel(
   model: CatalogModel,
   local: LocalFiles | null,
   onProgress?: ProgressFn,
+  signal?: AbortSignal,
 ): Promise<LoadedSession> {
   const runLoad = async () => {
     if (model.task === 'kokoro')
       return loadKokoro(model, local, onProgress);
     if (model.task === 'supertonic-3')
-      return loadSupertonic3(model, local, onProgress);
+      return loadSupertonic3(model, local, onProgress, signal);
     if (model.task === 'image-text-to-text')
       return loadVision(model, onProgress);
     if (model.task === 'audio-text-to-text')
@@ -668,6 +688,13 @@ async function loadTransformersModel(
       run: (input: RunInput, controls?: RunControls) => runPipeline(model, pipe, input, local, controls, (stop) => {
         interrupt = stop;
       }),
+      transcribeSegment: model.task === 'automatic-speech-recognition'
+        ? async (samples: Float32Array, language?: string) => {
+          const options = language && model.id.startsWith('whisper-') ? { language, task: 'transcribe' } : {};
+          const output = await pipe(samples, options) as { text: string };
+          return output.text;
+        }
+        : undefined,
     } satisfies LoadedSession;
   };
 
@@ -796,7 +823,10 @@ async function runPipeline(
   }
 
   if (model.capability === 'asr') {
-    const output = await pipe(input.audioUrl ?? '') as { text: string };
+    const options = model.id.startsWith('whisper-')
+      ? { chunk_length_s: 30, stride_length_s: 5, ...(input.srcLang && { language: input.srcLang, task: 'transcribe' }) }
+      : {};
+    const output = await pipe(input.audioUrl ?? '', options) as { text: string };
     return { text: output.text };
   }
 
@@ -1112,6 +1142,7 @@ async function loadSupertonic3(
   model: CatalogModel,
   local: LocalFiles | null,
   onProgress?: ProgressFn,
+  signal?: AbortSignal,
 ): Promise<LoadedSession> {
   const ort = await import('onnxruntime-web');
   const read = async (path: string) => {
@@ -1121,7 +1152,7 @@ async function loadSupertonic3(
         throw new Error(`本地目录缺少 ${path}`);
       return file.arrayBuffer();
     }
-    const response = await fetchHub(model.source, path, onProgress);
+    const response = await fetchHub(model.source, path, onProgress, signal);
     if (!response.ok)
       throw new Error(`无法下载 ${path}`);
     return response.arrayBuffer();
@@ -1138,7 +1169,7 @@ async function loadSupertonic3(
         throw new Error(`本地目录缺少 ${path}`);
       return file.text();
     }
-    const response = await fetchHub(model.source, path, onProgress);
+    const response = await fetchHub(model.source, path, onProgress, signal);
     if (!response.ok)
       throw new Error(`无法下载 ${path}`);
     return response.text();
@@ -1160,7 +1191,7 @@ async function loadSupertonic3(
     },
     model,
     run: async (input) => {
-      const lang = SUPERTONIC_CJK_RE.test(input.prompt ?? '') ? 'na' : 'en';
+      const lang = input.speechLanguage ?? 'en';
       const text = preprocessSupertonicText(input.prompt ?? '', lang);
       const ids = Array.from(text).map((char) => {
         const codePoint = char.codePointAt(0) ?? 0;
@@ -1272,6 +1303,7 @@ export async function loadCatalogModel(options: {
   modelId: string;
   localFiles?: Map<string, File> | undefined;
   onProgress?: ProgressFn | undefined;
+  signal?: AbortSignal | undefined;
   useLora?: boolean | undefined;
 }): Promise<LoadedSession> {
   const model = resolveCatalogLoad(options.capability, options.modelId);
@@ -1281,9 +1313,21 @@ export async function loadCatalogModel(options: {
     if (missing.length > 0)
       throw new Error(`本地目录不完整，缺少：${missing.join('、')}`);
   }
-  if (model.runtime === 't2i-onnx')
-    return loadT2iOnnx(model, local, trackOverallProgress(options.onProgress));
+  const { onProgress, signal, useLora } = options;
+  signal?.throwIfAborted();
+  const progress = trackOverallProgress(onProgress);
   if (model.runtime === 'diffusers' || model.runtime === 'diffusers-modular')
-    return loadDiffusers(model, local, trackOverallProgress(options.onProgress), options.useLora);
-  return loadTransformersModel(model, local, trackOverallProgress(options.onProgress));
+    return loadDiffusers(model, local, progress, useLora, signal);
+
+  if (!local && signal)
+    downloads.set(model.source, signal);
+  try {
+    return model.runtime === 't2i-onnx'
+      ? await loadT2iOnnx(model, local, progress, signal)
+      : await loadTransformersModel(model, local, progress, signal);
+  }
+  finally {
+    if (downloads.get(model.source) === signal)
+      downloads.delete(model.source);
+  }
 }

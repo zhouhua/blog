@@ -137,10 +137,10 @@ export default function Sidebar({ capability, mobile = false, onNavigate }: {
           </form>
         )}
       </div>
-      <nav ref={navRef} aria-label={tr('能力')} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-3.5 py-4 [@media(max-height:800px)]:gap-3 [@media(max-height:800px)]:py-2">
+      <nav ref={navRef} aria-label={tr('能力')} className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto overscroll-contain px-3.5 py-5 [@media(max-height:900px)]:gap-5 [@media(max-height:900px)]:py-3">
         {groups.map(([title, slugs]) => (
-          <div key={tr(title)}>
-            <h2 className="mx-3 mb-1.5 flex items-center gap-3 text-xs font-medium tracking-wider text-muted-foreground">
+          <div key={title} className="flex shrink-0 flex-col gap-2 [@media(max-height:900px)]:gap-1.5">
+            <h2 className="mx-3 mb-1 flex items-center gap-3 text-xs font-medium tracking-wider text-muted-foreground">
               {tr(title)}
               <span className="h-px flex-1 bg-sidebar-border/80" />
             </h2>

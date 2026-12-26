@@ -1,12 +1,12 @@
 @media (prefers-reduced-motion: no-preference) {
   .panel {
     transform-origin: var(--radix-popover-content-transform-origin);
-    animation: appear 150ms var(--motion-ease);
+    animation: appear 150ms var(--motion-ease, ease-out);
   }
 
   .panel[data-state='closed'] {
     pointer-events: none;
-    animation: dismiss var(--motion-press) ease-in forwards;
+    animation: dismiss var(--motion-press, 100ms) ease-in forwards;
   }
 }
 

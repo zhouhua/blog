@@ -1,7 +1,10 @@
 {
-  "commit": "8ae2e0d6a87bf0886319040d96b7e59afdbe6140",
-  "sha256": "65f66afe1bc63b6784b6d20e4480a4b8c8d9fd045263409017333d4aba2abded",
+  "commit": "57f69c311431d4c74f1713b338478229cdcd0346",
+  "sha256": "e9ae25c513daf275143ff102d267997fae5bb0e240282101c3ffacc594347678",
   "files": [
+    "src/core/_AsrInput.tsx",
+    "src/core/_AudioPlayer.module.css",
+    "src/core/_AudioPlayer.tsx",
     "src/core/_ChatMenu.tsx",
     "src/core/_DeletePopover.module.css",
     "src/core/_DeletePopover.tsx",
@@ -9,8 +12,10 @@
     "src/core/_ReplyMarkdown.module.css",
     "src/core/_ReplyMarkdown.tsx",
     "src/core/_Sidebar.tsx",
+    "src/core/_SpeechSelect.tsx",
     "src/core/_Transcript.tsx",
     "src/core/_cache.ts",
+    "src/core/_capture.js",
     "src/core/_catalog.ts",
     "src/core/_chats.ts",
     "src/core/_index.tsx",
@@ -18,10 +23,20 @@
     "src/core/_loadModel.ts",
     "src/core/_logic.ts",
     "src/core/_modes.ts",
+    "src/core/_motion.css",
+    "src/core/_recording.ts",
     "src/core/_runtime.ts",
+    "src/core/_speech.ts",
     "src/core/_storage.ts",
     "src/core/_textWorker.ts",
     "src/core/_useChats.ts",
+    "src/core/_useMicrophone.ts",
+    "src/core/_waveform.ts",
+    "src/core/samples/10010138729160973689.mp3",
+    "src/core/samples/10149760684641961155.mp3",
+    "src/core/samples/10280794863324544626.mp3",
+    "src/core/samples/10291819997967779677.mp3",
+    "src/core/samples/credits.txt",
     "src/core/ui/attachment.tsx",
     "src/core/ui/bubble.tsx",
     "src/core/ui/button.tsx",
@@ -31,14 +46,15 @@
     "src/core/ui/message-scroller.tsx",
     "src/core/ui/message.tsx",
     "src/core/ui/popover.tsx",
+    "src/core/ui/select.tsx",
     "src/core/ui/textarea.tsx",
     "src/core/utils.ts"
   ],
-  "tree": "ec94eb618444bcc246287aee93b4b398618710a0",
+  "tree": "582186987b3c8f0e46aebfbde81bce084afe1366",
   "notices": {
     "shadcn-MIT.txt": "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f",
     "onnxruntime-MIT.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
     "onnxruntime-ThirdPartyNotices.txt": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
   },
-  "hostDependenciesSha256": "215c65571eef9b8381da9f5ae83027b0062940e60957379d70c6c718ec6e6a91"
+  "hostDependenciesSha256": "415446bb4e3b41b560eb269ac2757fde508c75b5caf50bca66aa0efa332cc2b2"
 }

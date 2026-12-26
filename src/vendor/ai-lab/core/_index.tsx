@@ -1,7 +1,9 @@
+import './_motion.css';
+import creditsUrl from './samples/credits.txt?url&no-inline';
 import { repository } from '../host/config';
 import type { LucideIcon } from 'lucide-react';
 import type { ModelCacheInfo } from './_cache';
-import type { CapabilitySlug, CatalogModel, ImageOpMode } from './_catalog';
+import type { CapabilitySlug, CatalogModel, ImageOpMode, SupertonicLanguage } from './_catalog';
 import type { ReplyTiming } from './_logic';
 import type { Example, SamplePhotos, VectorMode } from './_modes';
 import type { LoadedSession, LoadProgress, RunInput } from './_runtime';
@@ -26,6 +28,7 @@ import {
   AudioLines,
   Box,
   ChevronRight,
+  CodeXml,
   Cpu,
   ImagePlus,
   Languages,
@@ -34,7 +37,6 @@ import {
   Menu,
   MessageCircle,
   Moon,
-  CodeXml,
   PenLine,
   Plus,
   ScanText,
@@ -45,6 +47,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AsrInput, { AsrMonitor } from './_AsrInput';
+import AudioPlayer from './_AudioPlayer';
 import { deleteModelCache, inspectModelsCache } from './_cache';
 import {
   CAPABILITIES,
@@ -53,6 +57,7 @@ import {
   LAB_PATH,
   modelsForCapability,
   RETIRED_TEXT_MODELS,
+  SUPERTONIC_LANGUAGES,
 } from './_catalog';
 import ChatMenu from './_ChatMenu';
 import { useLabLanguage } from './_language';
@@ -77,6 +82,8 @@ import ModelPicker from './_ModelPicker';
 import { examplesFor, imageModes, modeQuestion, vectorInput, vectorModes } from './_modes';
 import { detectWebGpu } from './_runtime';
 import Sidebar from './_Sidebar';
+import { isSpeechSample, languageSamples } from './_speech';
+import SpeechSelect from './_SpeechSelect';
 import {
   clearLastUsed,
   collectDirectoryFiles,
@@ -89,6 +96,7 @@ import {
 } from './_storage';
 import Transcript from './_Transcript';
 import { useChats } from './_useChats';
+import { useMicrophone } from './_useMicrophone';
 
 export interface AiLabProps {
   capability: CapabilitySlug;
@@ -127,6 +135,12 @@ const presetIcons: Record<string, LucideIcon> = {
   travel: Languages,
   vqa: MessageCircle,
 };
+
+interface LoadJob {
+  controller: AbortController;
+  kind: 'hub' | 'local';
+  pending?: Promise<LoadedSession>;
+}
 
 type GpuState = { ok: boolean; reason: string } | null;
 
@@ -210,6 +224,9 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
   const chats = useChats(capability);
   const hasHistory = chats.turns.length > 0;
   const [showResult, setShowResult] = useState(false);
+  const mic = useMicrophone();
+  const { cancel: cancelMic, recording } = mic;
+  const [recognitionLanguage, setRecognitionLanguage] = useState('auto');
   const [audioName, setAudioName] = useState('');
   const targetRef = useRef<number | undefined>(undefined);
   const attachmentRef = useRef<HTMLInputElement>(null);
@@ -241,14 +258,16 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
   const [audioUrl, setAudioUrl] = useState('');
   const [imageOp, setImageOp] = useState<ImageOpMode>('detect');
   const [vectorMode, setVectorMode] = useState<VectorMode>('text');
+  const [speechLanguage, setSpeechLanguage] = useState<SupertonicLanguage>('en');
   const [voiceId, setVoiceId] = useState('');
   const [useLora, setUseLora] = useState(false);
   const [click, setClick] = useState<{ x: number; y: number } | undefined>();
   const sessionRef = useRef<LoadedSession | null>(null);
   const loadedLoraRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const loadJobsRef = useRef(new Map<string, number>());
-  const loadSeqRef = useRef(0);
+  const cacheScanRef = useRef(0);
+  const loadJobsRef = useRef(new Map<string, LoadJob>());
+  const [removingIds, setRemovingIds] = useState<string[]>([]);
   const intendedLoadRef = useRef<string | undefined>(undefined);
   const unmountedRef = useRef(false);
 
@@ -272,6 +291,7 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
   }, [en]);
 
   function newChat() {
+    cancelMic();
     chats.reset();
     setError('');
     setShowResult(false);
@@ -313,6 +333,8 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
     const jobs = loadJobsRef.current;
     return () => {
       unmountedRef.current = true;
+      for (const job of jobs.values())
+        job.controller.abort();
       jobs.clear();
       void sessionRef.current?.dispose().catch(() => undefined);
     };
@@ -400,12 +422,16 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
   }
 
   async function refreshCache(list = modelsForCapability(capability)) {
+    const scan = ++cacheScanRef.current;
     try {
       const inventory = capability === 'text-generation' ? [...list, ...RETIRED_TEXT_MODELS] : list;
-      setCacheById(await inspectModelsCache(inventory));
+      const info = await inspectModelsCache(inventory);
+      if (cacheScanRef.current === scan)
+        setCacheById(info);
     }
     catch {
-      setCacheById({});
+      if (cacheScanRef.current === scan)
+        setCacheById({});
     }
   }
 
@@ -425,26 +451,28 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
       setError('');
       return;
     }
-    const gen = loadSeqRef.current + 1;
-    loadSeqRef.current = gen;
-    loadJobsRef.current.set(model.id, gen);
+    loadJobsRef.current.get(model.id)?.controller.abort();
+    const job: LoadJob = { controller: new AbortController(), kind };
+    loadJobsRef.current.set(model.id, job);
     syncLoadingState();
     setProgressById(current => ({ ...current, [model.id]: null }));
     setError('');
     const name = modelLabel(tr(model.label), model.dtype);
     setStatus(en ? `Loading ${name}…` : kind === 'hub' ? `正在加载 ${name}…` : `正在读取本地目录中的 ${name}…`);
     try {
-      const loaded = await loadModel({
+      job.pending = loadModel({
         capability,
         localFiles: files,
         modelId: model.id,
         onProgress: (event) => {
-          if (loadJobsRef.current.get(model.id) === gen)
+          if (loadJobsRef.current.get(model.id) === job)
             setProgressById(current => ({ ...current, [model.id]: event }));
         },
+        signal: job.controller.signal,
         useLora,
       });
-      if (unmountedRef.current || loadJobsRef.current.get(model.id) !== gen) {
+      const loaded = await job.pending;
+      if (unmountedRef.current || loadJobsRef.current.get(model.id) !== job) {
         await loaded.dispose().catch(() => undefined);
         void refreshCache();
         return;
@@ -459,7 +487,7 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
       loadedLoraRef.current = useLora;
       setSession(loaded);
       if (previous && previous !== loaded)
-        await previous.dispose().catch(() => undefined);
+        void previous.dispose().catch(() => undefined);
       writeLastUsed(capability, { kind, modelId: model.id });
       setVoiceId(model.voices?.[0]?.id ?? '');
       setStatus('');
@@ -467,7 +495,7 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
       void refreshCache();
     }
     catch (caught) {
-      if (unmountedRef.current || loadJobsRef.current.get(model.id) !== gen)
+      if (unmountedRef.current || loadJobsRef.current.get(model.id) !== job)
         return;
       if (intendedLoadRef.current === model.id) {
         setError(caught instanceof Error ? caught.message : String(caught));
@@ -476,34 +504,43 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
       void refreshCache();
     }
     finally {
-      if (loadJobsRef.current.get(model.id) === gen) {
-        loadJobsRef.current.delete(model.id);
-        setProgressById((current) => {
-          const next = { ...current };
-          delete next[model.id];
-          return next;
-        });
-        syncLoadingState();
-      }
+      if (loadJobsRef.current.get(model.id) === job)
+        forgetJob(model.id);
     }
+  }
+
+  function forgetJob(id: string) {
+    loadJobsRef.current.delete(id);
+    if (intendedLoadRef.current === id)
+      intendedLoadRef.current = undefined;
+    setProgressById((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    syncLoadingState();
+  }
+
+  async function stopDownload(model: CatalogModel) {
+    const job = loadJobsRef.current.get(model.id);
+    if (!job)
+      return;
+    if (intendedLoadRef.current === model.id)
+      setStatus('');
+    forgetJob(model.id);
+    job.controller.abort();
+    // A stopped automatic restore must not start again on reload.
+    const last = readLastUsed(capability);
+    if (last?.kind === 'hub' && last.modelId === model.id)
+      clearLastUsed(capability);
+    await job.pending?.catch(() => undefined);
   }
 
   async function removeDownloaded(model: CatalogModel) {
     setError('');
+    setRemovingIds(ids => [...ids, model.id]);
     try {
-      if (loadJobsRef.current.has(model.id)) {
-        loadJobsRef.current.delete(model.id);
-        if (intendedLoadRef.current === model.id) {
-          intendedLoadRef.current = undefined;
-          setStatus('');
-        }
-        setProgressById((current) => {
-          const next = { ...current };
-          delete next[model.id];
-          return next;
-        });
-        syncLoadingState();
-      }
+      await stopDownload(model);
       if (sessionRef.current?.model.id === model.id)
         await disposeCurrent();
       const last = readLastUsed(capability);
@@ -514,6 +551,9 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
     }
     catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
+    }
+    finally {
+      setRemovingIds(ids => ids.filter(id => id !== model.id));
     }
   }
 
@@ -594,9 +634,9 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
   const loadingId = intendedLoadId;
   const loading = loadingIds.length > 0;
   const progress = loadingId ? progressById[loadingId] ?? null : null;
-  const canLoad = Boolean(gpu?.ok && !busy);
+  const canLoad = Boolean(gpu?.ok && !busy && !recording);
   const needsModel = Boolean(gpu?.ok && !ready && !restoring && !chats.opening);
-  const examples = examplesFor(capability, vectorMode, photos, translating).map(example => ({
+  const examples = examplesFor(capability, vectorMode, photos, selectedModel).map(example => ({
     ...example,
     input: {
       ...example.input,
@@ -610,19 +650,26 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
     || capability === 'image-processing' || (capability === 'vector' && vectorMode !== 'text');
   const twoImages = capability === 'image-edit' || (capability === 'vector' && vectorMode === 'image');
   const audio = capability === 'asr';
+  const whisper = selectedModel?.id.startsWith('whisper-');
+  const srcLang = whisper && recognitionLanguage !== 'auto' ? recognitionLanguage : undefined;
   const hasPrompt = !['image-upscale', 'image-processing'].includes(capability)
     && (!audio || selectedModel?.supportsCustomPrompt) && !(capability === 'vector' && vectorMode === 'image');
   const missingFile = (needsImage && !imageUrl) || (audio && !audioUrl)
     || (capability === 'vector' && vectorMode === 'image' && !imageUrl2);
   const missingText = vector && ((hasPrompt && !prompt.trim()) || (vectorMode === 'text' && !prompt2.trim()));
-  const missingPrompt = capability === 'text-generation' && !prompt.trim();
-  const disabled = chats.opening || busy || !canRunInference(ready) || missingFile || missingText || missingPrompt;
+  const speech = capability === 'tts';
+  const multilingual = selectedModel?.id === 'supertonic-3';
+  const languageNames = multilingual ? new Intl.DisplayNames([en ? 'en' : 'zh'], { type: 'language' }) : null;
+  const customSpeech = multilingual && prompt.trim() && !isSpeechSample(prompt);
+  const missingPrompt = (capability === 'text-generation' || speech) && !prompt.trim();
+  const disabled = Boolean(recording) || chats.opening || busy || !canRunInference(ready)
+    || missingFile || missingText || missingPrompt;
   const segment = capability === 'image-processing' && selectedModel?.segmentMode === 'click';
-  const showPreview = !running && !showResult
+  const showPreview = !recording && !running && !showResult
     && ((needsImage && (imageUrl || (twoImages && imageUrl2))) || (audio && audioUrl));
   const images = twoImages ? [imageUrl, imageUrl2] : [imageUrl];
 
-  async function run(example?: RunInput) {
+  async function run(example?: RunInput, transcript?: string) {
     if (chats.opening || !session || busy || !ready || (!example && disabled))
       return;
     setBusy(true);
@@ -641,6 +688,8 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
         prompt: hasPrompt ? prompt : undefined,
         prompt2: vector ? prompt2 : undefined,
         query: capability === 'image-processing' && imageOp === 'detect' ? query : undefined,
+        speechLanguage: multilingual ? speechLanguage : undefined,
+        srcLang,
         useLora,
         voice,
       };
@@ -653,11 +702,13 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
         modeLabel: modes?.find(([id]) => id === activeMode)?.[1],
       });
       try {
-        const result = await session.run(payload, {
-          directAnswer: capability === 'text-generation' && examples.some(item => item.input.prompt === payload.prompt),
-          onText: text => setLiveText(text),
-          onTiming: setLiveTiming,
-        });
+        const result = transcript
+          ? { text: transcript }
+          : await session.run(payload, {
+              directAnswer: capability === 'text-generation' && examples.some(item => item.input.prompt === payload.prompt),
+              onText: text => setLiveText(text),
+              onTiming: setLiveTiming,
+            });
         await started.finish({ output: result });
         if (started.isNew) {
           let title = started.title;
@@ -686,13 +737,17 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
           }
           await chats.retitle(started.id, title);
         }
+        if (audio) {
+          setAudioUrl('');
+          setAudioName('');
+        }
         if (capability === 'text-generation')
           setPrompt(existing => (existing === input.prompt ? '' : existing));
       }
       catch (caught) {
         await started.finish({ error: caught instanceof Error ? caught.message : String(caught) });
       }
-      setShowResult(true);
+      setShowResult(!audio);
       setLiveText('');
       setLiveTiming(undefined);
       setStatus('');
@@ -705,6 +760,20 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
     }
   }
 
+  function startRecording(live: boolean) {
+    document.querySelectorAll<HTMLAudioElement>('main audio').forEach(player => player.pause());
+    setError('');
+    const transcribe = session?.transcribeSegment;
+    void mic.start((blob, transcript) => {
+      const url = URL.createObjectURL(blob);
+      setAudioUrl(url);
+      setAudioName(`${tr('录音')}.wav`);
+      setShowResult(false);
+      if (transcript && sessionRef.current === session)
+        void run({ audioUrl: url, srcLang }, transcript);
+    }, live && transcribe ? samples => transcribe(samples, srcLang) : undefined);
+  }
+
   function setImage(index: number, url: string) {
     (index ? setImageUrl2 : setImageUrl)(url);
     setClick(undefined);
@@ -714,9 +783,11 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
   function attach(files: FileList, index = twoImages && imageUrl && !imageUrl2 ? 1 : 0) {
     const accepted = Array.from(files).filter(file => file.type.startsWith(audio ? 'audio/' : 'image/'));
     const first = accepted[0];
-    if (!first || running)
+    if (!first || running || recording)
       return;
     if (audio) {
+      cancelMic();
+      setRecognitionLanguage('auto');
       setAudioUrl(URL.createObjectURL(first));
       setAudioName(first.name);
       setShowResult(false);
@@ -748,10 +819,16 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
     setStatus('');
   }
 
-  function tryExample({ input }: Example) {
+  function tryExample({ input, label }: Example) {
+    if (audio && input.audioUrl) {
+      cancelMic();
+      setRecognitionLanguage(input.srcLang ?? 'auto');
+      setAudioUrl(input.audioUrl);
+      setAudioName(`${tr(label)}.mp3`);
+    }
     const userImage = capability === 'vision' && imageUrl.startsWith('blob:');
     const sample = userImage ? { ...input, imageUrl } : input;
-    if (hasPrompt)
+    if (hasPrompt && !audio)
       setPrompt(sample.prompt ?? '');
     if (vector && vectorMode === 'text')
       setPrompt2(sample.prompt2 ?? '');
@@ -759,6 +836,8 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
       setImage(0, sample.imageUrl ?? '');
     if (twoImages)
       setImage(1, sample.imageUrl2 ?? '');
+    if (sample.speechLanguage && sample.speechLanguage !== 'zh')
+      setSpeechLanguage(sample.speechLanguage);
     if (sample.query)
       setQuery(sample.query);
     setError('');
@@ -769,11 +848,50 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
 
   const suggestions = examples.length > 0 && (
     <PresetRow
-      busy={busy}
+      busy={busy || Boolean(recording)}
       compact={hasHistory || Boolean(showPreview)}
       items={examples}
       showPhotos={capability !== 'vision' || !imageUrl.startsWith('blob:')}
       onPick={tryExample}
+    />
+  );
+
+  const modelPicker = (
+    <ModelPicker
+      busy={busy || Boolean(recording)}
+      cacheById={cacheById}
+      canLoad={canLoad}
+      capabilityLabel={tr(current?.label)}
+      error={error}
+      fileInputRef={fileInputRef}
+      gpuMessage={!gpu?.ok ? tr(gpu?.reason ?? '正在检查 WebGPU…') : ''}
+      loadingId={loadingId}
+      loadingIds={loadingIds}
+      downloadIds={loadingIds.filter(id => loadJobsRef.current.get(id)?.kind === 'hub')}
+      removingIds={removingIds}
+      onStop={model => void stopDownload(model).then(() => refreshCache())}
+      models={models}
+      pendingHighEnd={pendingHighEnd}
+      persistDir={persistDir}
+      progress={progress}
+      progressById={progressById}
+      selectedId={loraChanged ? undefined : selectedModel?.id}
+      onKeepCurrent={keepCurrentModel}
+      selectedLabel={selectedModel ? modelLabel(tr(selectedModel.label), selectedModel.dtype) : tr('选择模型')}
+      open={pickerOpen}
+      onConfirmHub={model => requestHub(model, true)}
+      onDelete={model => void removeDownloaded(model)}
+      onOpenChange={(open) => {
+        setPickerOpen(open);
+        if (open)
+          void refreshCache(models);
+        if (!open)
+          setPendingHighEnd(null);
+      }}
+      onPickDirectory={() => void pickDirectory()}
+      onPickHub={requestHub}
+      onWebkitDirectory={files => void onWebkitDirectory(files)}
+      setPendingHighEnd={setPendingHighEnd}
     />
   );
 
@@ -790,7 +908,7 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
         <div className="ml-auto flex shrink-0 items-center md:gap-1">
           <ChatMenu
             activeId={chats.chat?.id}
-            disabled={running || chats.opening}
+            disabled={running || Boolean(recording) || chats.opening}
             onNew={newChat}
             onOpenChat={onNavigate}
           />
@@ -846,7 +964,7 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
         </div>
       )}
       <MessageScrollerProvider
-        key={chats.chat?.id ?? 'empty'}
+        key={recording ? 'recording' : chats.chat?.id ?? 'empty'}
         autoScroll={hasHistory}
         defaultScrollPosition={hasHistory ? 'end' : 'start'}
       >
@@ -857,7 +975,7 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
               {hasHistory && (
                 <Transcript liveText={liveText} liveTiming={liveTiming} running={running} turns={chats.turns} />
               )}
-              {!chats.opening && !hasHistory && !showPreview && (
+              {!recording && !chats.opening && !hasHistory && !showPreview && (
                 <div className="my-auto flex w-full shrink-0 flex-col gap-3 py-3 sm:gap-7 sm:py-6 [@container(height<24rem)]:gap-2 [@container(height<24rem)]:py-2">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">
@@ -866,12 +984,17 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
                     <Signal capability={capability} running={running} />
                   </div>
                   {!running && suggestions}
+                  {audio && (
+                    <a className="w-fit text-xs text-muted-foreground underline" target="_blank" rel="noreferrer" href={creditsUrl}>
+                      Google FLEURS · CC BY 4.0
+                    </a>
+                  )}
                 </div>
               )}
               {showPreview && (
                 <div className="m-auto flex w-full max-w-3xl flex-col items-center gap-3 py-4">
                   {audio
-                    ? <audio className="w-full" controls src={audioUrl} />
+                    ? <AudioPlayer key={audioUrl} name={audioName} src={audioUrl} />
                     : (
                         <div className="flex w-full items-center justify-center gap-3">
                           {images.map((src, i) => src && (
@@ -898,7 +1021,8 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
                   {segment && <button type="button" className="text-sm" onClick={() => setClick(undefined)}>{click ? `${tr('已选中')} (${click.x}, ${click.y}) · ${tr('恢复中心点')}` : tr('点击图片选择分割点，默认使用中心点')}</button>}
                 </div>
               )}
-              {hasHistory && !showPreview && (
+              {recording && <AsrMonitor recording={recording} />}
+              {!recording && hasHistory && !showPreview && (
                 <div className="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-1 gap-5 pb-6">
                   {suggestions}
                   {segment && imageUrl && (
@@ -962,7 +1086,7 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
             }
           }}
         >
-          {needsModel && (
+          {needsModel && !recording && (
             <div role="alert" className="shrink-0 rounded-t-2xl border-b border-primary/10 bg-primary/7">
               <button
                 type="button"
@@ -975,236 +1099,230 @@ function LabScreen({ capability, gpu, onNavigate, onOpenMenu, photos }: {
               </button>
             </div>
           )}
-          <InputGroup className="min-h-0 border-0">
-            <div className={cn('grid min-h-0 grid-cols-1 gap-3 overflow-auto px-5 pt-4', vector && vectorMode === 'text' && 'sm:grid-cols-2 sm:gap-5')}>
-              {needsImage && (
-                <div className="flex flex-wrap items-center gap-3 empty:hidden">
-                  {vector && images.map((src, index) => !src && (
-                    <button
-                      key={index === 0 ? 'first' : 'second'}
-                      type="button"
-                      className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm hover:border-primary"
-                      onClick={() => chooseFile(index)}
-                    >
-                      <ImagePlus size={17} />
-                      {matching ? tr('添加图片') : index === 0 ? tr('添加图片 A') : tr('添加图片 B')}
-                    </button>
-                  ))}
-                  {images.map((src, index) => src && (
-                    <Attachment orientation="vertical" key={src} className={cn('mt-1 mr-1 w-fit border-border', vector && index === 0 && 'order-first')}>
-                      <img alt={`${tr('输入图片')} ${index + 1}`} className="size-14 rounded-xl object-cover" src={src} />
-                      <AttachmentTrigger aria-label={`${tr('更换文件')} ${index + 1}`} onClick={() => chooseFile(index)} />
-                      <AttachmentAction
-                        type="button"
-                        aria-label={`${tr('移除图片')} ${index + 1}`}
-                        className="absolute -top-2 -right-2 z-20 grid size-6 place-items-center rounded-full border border-border bg-card"
-                        onClick={() => {
-                          if (index === 0 && twoImages && imageUrl2)
-                            setImage(0, imageUrl2);
-                          else
-                            setImage(index, '');
-                          if (index === 0 && twoImages)
-                            setImage(1, '');
-                        }}
-                      >
-                        <X size={14} />
-                      </AttachmentAction>
-                    </Attachment>
-                  ))}
-                  {!vector && !imageUrl && !hasPrompt && <button type="button" onClick={() => chooseFile()} className="py-1 text-left text-muted-foreground">{tr('添加图片，或将图片拖到这里')}</button>}
-                  {(capability === 'image-edit' || capability === 'image-upscale') && !imageUrl && (
-                    <button className="text-sm hover:underline" type="button" onClick={() => setImage(0, makeSampleImage(capability === 'image-edit' ? 'Picture 1' : tr('示例图')))}>{tr('填入示例图')}</button>
+          {(needsImage || audio) && (
+            <input
+              ref={attachmentRef}
+              type="file"
+              className="hidden"
+              accept={audio ? 'audio/*' : 'image/*'}
+              multiple={twoImages}
+              disabled={busy || Boolean(recording)}
+              onChange={(event) => {
+                if (event.target.files)
+                  attach(event.target.files, targetRef.current);
+                event.target.value = '';
+              }}
+            />
+          )}
+          {audio
+            ? (
+                <AsrInput
+                  audioName={audioName}
+                  busy={busy}
+                  canStream={Boolean(session?.transcribeSegment && !loading && !chats.opening)}
+                  canTranscribe={!disabled}
+                  instruction={hasPrompt && (
+                    <InputGroupTextarea
+                      ref={editorRef}
+                      className={fieldClass}
+                      rows={2}
+                      aria-label={tr('识别指令')}
+                      placeholder={tr('可选：输入识别指令…')}
+                      value={prompt}
+                      onChange={event => setPrompt(event.target.value)}
+                    />
                   )}
-                  {capability === 'image-edit' && imageUrl2 && <span className="text-xs text-muted-foreground">{tr('在提示词中用 Picture 1、Picture 2 指代图片')}</span>}
-                  {!vector && twoImages && imageUrl && !imageUrl2 && <button className="text-sm hover:underline" type="button" onClick={() => chooseFile(1)}>{tr('添加第二张图')}</button>}
-                </div>
-              )}
-              {audio && (
-                audioUrl
-                  ? (
-                      <Attachment className="flex-nowrap border-border pl-3">
-                        <span className="truncate">{audioName}</span>
-                        <AttachmentTrigger aria-label={tr('更换文件')} onClick={() => chooseFile()} />
-                        <AttachmentAction
-                          type="button"
-                          className="z-20 shrink-0"
-                          aria-label={tr('移除音频')}
-                          onClick={() => {
-                            setAudioUrl('');
-                            setAudioName('');
-                            setShowResult(false);
-                          }}
-                        >
-                          <X size={18} />
-                        </AttachmentAction>
-                      </Attachment>
-                    )
-                  : <button type="button" onClick={() => chooseFile()} className="py-1 text-left text-muted-foreground">{tr('添加音频，或将音频拖到这里')}</button>
-              )}
-              {capability === 'image-processing' && imageOp === 'detect' && selectedModel?.detectMode !== 'fixed' && (
-                <label className="flex items-center gap-3 text-sm text-muted-foreground">
-                  {tr('要查找的物体')}
-                  <input className="min-w-0 flex-1 py-1 text-base text-foreground outline-none" value={query} onChange={event => setQuery(event.target.value)} />
-                </label>
-              )}
-              {hasPrompt && (
-                <label className="grid gap-1">
-                  <span className={capability === 'music' || capability === 'vector' ? 'text-xs text-muted-foreground' : 'sr-only'}>
-                    {capability === 'music' ? tr('音乐风格') : matching ? tr('图片描述') : vector ? tr('文本 A') : tr('提示词')}
-                  </span>
-                  <InputGroupTextarea
-                    ref={editorRef}
-                    className={fieldClass}
-                    rows={2}
-                    placeholder={translating ? tr('输入要翻译成英文的中文原文…') : matching ? tr('输入图片描述…') : vector ? tr('输入第一段文字…') : capability === 'vision' ? tr('想了解这张图片的哪些细节？') : tr('输入你的问题或指令…')}
-                    value={prompt}
-                    onChange={event => setPrompt(event.target.value)}
-                  />
-                </label>
-              )}
-              {capability === 'vector' && vectorMode === 'text' && (
-                <label className="grid gap-1 border-t border-border/60 pt-3 text-xs text-muted-foreground sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
-                  {tr('文本 B')}
-                  <InputGroupTextarea
-                    rows={2}
-                    className={fieldClass}
-                    onChange={event => setPrompt2(event.target.value)}
-                    placeholder={tr('输入第二段文字…')}
-                    value={prompt2}
-                  />
-                </label>
-              )}
-              {capability === 'music' && (
-                <label className="grid gap-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-                  {tr('歌词')}
-                  <InputGroupTextarea
-                    className={fieldClass}
-                    rows={2}
-                    onChange={event => setCustomLyrics(event.target.value)}
-                    value={lyrics}
-                  />
-                </label>
-              )}
-              {capability === 'video' && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input checked={useLora} onChange={event => setUseLora(event.target.checked)} type="checkbox" />
-                  {tr('使用 CausVid 少步 LoRA')}
-                </label>
-              )}
+                  language={recognitionLanguage}
+                  mic={mic}
+                  modelPicker={modelPicker}
+                  ready={ready}
+                  supportsLive={Boolean(session?.transcribeSegment)}
+                  whisper={Boolean(whisper)}
+                  onChoose={() => chooseFile()}
+                  onLanguage={setRecognitionLanguage}
+                  onRecord={startRecording}
+                  onRemove={() => {
+                    setAudioUrl('');
+                    cancelMic();
+                    setAudioName('');
+                    setRecognitionLanguage('auto');
+                    setShowResult(false);
+                  }}
+                />
+              )
+            : (
+                <InputGroup className="min-h-0 border-0">
+                  <div className={cn('grid min-h-0 grid-cols-1 gap-3 overflow-auto px-5 pt-4', vector && vectorMode === 'text' && 'sm:grid-cols-2 sm:gap-5')}>
+                    {needsImage && (
+                      <div className="flex flex-wrap items-center gap-3 empty:hidden">
+                        {vector && images.map((src, index) => !src && (
+                          <button
+                            key={index === 0 ? 'first' : 'second'}
+                            type="button"
+                            className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm hover:border-primary"
+                            onClick={() => chooseFile(index)}
+                          >
+                            <ImagePlus size={17} />
+                            {matching ? tr('添加图片') : index === 0 ? tr('添加图片 A') : tr('添加图片 B')}
+                          </button>
+                        ))}
+                        {images.map((src, index) => src && (
+                          <Attachment orientation="vertical" key={src} className={cn('mt-1 mr-1 w-fit border-border', vector && index === 0 && 'order-first')}>
+                            <img alt={`${tr('输入图片')} ${index + 1}`} className="size-14 rounded-xl object-cover" src={src} />
+                            <AttachmentTrigger aria-label={`${tr('更换文件')} ${index + 1}`} onClick={() => chooseFile(index)} />
+                            <AttachmentAction
+                              type="button"
+                              aria-label={`${tr('移除图片')} ${index + 1}`}
+                              className="absolute -top-2 -right-2 z-20 grid size-6 place-items-center rounded-full border border-border bg-card"
+                              onClick={() => {
+                                if (index === 0 && twoImages && imageUrl2)
+                                  setImage(0, imageUrl2);
+                                else
+                                  setImage(index, '');
+                                if (index === 0 && twoImages)
+                                  setImage(1, '');
+                              }}
+                            >
+                              <X size={14} />
+                            </AttachmentAction>
+                          </Attachment>
+                        ))}
+                        {!vector && !imageUrl && !hasPrompt && <button type="button" onClick={() => chooseFile()} className="py-1 text-left text-muted-foreground">{tr('添加图片，或将图片拖到这里')}</button>}
+                        {(capability === 'image-edit' || capability === 'image-upscale') && !imageUrl && (
+                          <button className="text-sm hover:underline" type="button" onClick={() => setImage(0, makeSampleImage(capability === 'image-edit' ? 'Picture 1' : tr('示例图')))}>{tr('填入示例图')}</button>
+                        )}
+                        {capability === 'image-edit' && imageUrl2 && <span className="text-xs text-muted-foreground">{tr('在提示词中用 Picture 1、Picture 2 指代图片')}</span>}
+                        {!vector && twoImages && imageUrl && !imageUrl2 && <button className="text-sm hover:underline" type="button" onClick={() => chooseFile(1)}>{tr('添加第二张图')}</button>}
+                      </div>
+                    )}
+                    {capability === 'image-processing' && imageOp === 'detect' && selectedModel?.detectMode !== 'fixed' && (
+                      <label className="flex items-center gap-3 text-sm text-muted-foreground">
+                        {tr('要查找的物体')}
+                        <input className="min-w-0 flex-1 py-1 text-base text-foreground outline-none" value={query} onChange={event => setQuery(event.target.value)} />
+                      </label>
+                    )}
+                    {speech && (
+                      <div className={cn('grid gap-x-3 gap-y-1.5', multilingual && 'grid-cols-2')}>
+                        <SpeechSelect
+                          icon={AudioLines}
+                          label={tr('音色')}
+                          placeholder={tr('请先选择模型')}
+                          options={selectedModel?.voices?.map(voice => ({
+                            label: tr(voice.label),
+                            value: voice.id,
+                          })) ?? []}
+                          value={voiceId}
+                          onChange={setVoiceId}
+                        />
+                        {languageNames && (
+                          <SpeechSelect
+                            icon={Languages}
+                            label={tr('朗读语言')}
+                            options={SUPERTONIC_LANGUAGES.map(code => ({
+                              label: languageNames.of(code) ?? code,
+                              value: code,
+                            }))}
+                            value={speechLanguage}
+                            onChange={(language) => {
+                              setSpeechLanguage(language);
+                              if (!customSpeech)
+                                setPrompt(languageSamples[language]);
+                            }}
+                          />
+                        )}
+                        {selectedModel && (
+                          <p className="col-span-full text-xs leading-5 text-muted-foreground">
+                            {multilingual
+                              ? tr('支持 31 种语言，不含中文。切换语言会更新示例，不会翻译自定义文本。')
+                              : selectedModel.id === 'kokoro-zh'
+                                ? tr('支持中文和英文，请选择对应语种的音色。')
+                                : tr('仅支持英文。')}
+                            {customSpeech && (
+                              <button
+                                type="button"
+                                className="ms-1 text-primary underline underline-offset-2"
+                                onClick={() => setPrompt(languageSamples[speechLanguage])}
+                              >
+                                {tr('填入当前语言示例')}
+                              </button>
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {hasPrompt && (
+                      <label className="grid gap-1">
+                        <span className={speech || capability === 'music' || capability === 'vector' ? 'text-xs text-muted-foreground' : 'sr-only'}>
+                          {speech ? tr('朗读文本') : capability === 'music' ? tr('音乐风格') : matching ? tr('图片描述') : vector ? tr('文本 A') : tr('提示词')}
+                        </span>
+                        <InputGroupTextarea
+                          ref={editorRef}
+                          dir={speech ? 'auto' : undefined}
+                          className={fieldClass}
+                          rows={2}
+                          placeholder={speech ? tr('输入要朗读的文字…') : translating ? tr('输入要翻译成英文的中文原文…') : matching ? tr('输入图片描述…') : vector ? tr('输入第一段文字…') : capability === 'vision' ? tr('想了解这张图片的哪些细节？') : tr('输入你的问题或指令…')}
+                          value={prompt}
+                          onChange={event => setPrompt(event.target.value)}
+                        />
+                      </label>
+                    )}
+                    {capability === 'vector' && vectorMode === 'text' && (
+                      <label className="grid gap-1 border-t border-border/60 pt-3 text-xs text-muted-foreground sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
+                        {tr('文本 B')}
+                        <InputGroupTextarea
+                          rows={2}
+                          className={fieldClass}
+                          onChange={event => setPrompt2(event.target.value)}
+                          placeholder={tr('输入第二段文字…')}
+                          value={prompt2}
+                        />
+                      </label>
+                    )}
+                    {capability === 'music' && (
+                      <label className="grid gap-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                        {tr('歌词')}
+                        <InputGroupTextarea
+                          className={fieldClass}
+                          rows={2}
+                          onChange={event => setCustomLyrics(event.target.value)}
+                          value={lyrics}
+                        />
+                      </label>
+                    )}
+                    {capability === 'video' && (
+                      <label className="flex items-center gap-2 text-sm">
+                        <input checked={useLora} onChange={event => setUseLora(event.target.checked)} type="checkbox" />
+                        {tr('使用 CausVid 少步 LoRA')}
+                      </label>
+                    )}
 
-              {capability === 'tts' && selectedModel?.voices && (
-                <div className="grid gap-2">
-                  <label className="grid gap-1.5 text-sm font-medium">
-                    {tr('音色')}
-                    <select
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                      onChange={event => setVoiceId(event.target.value)}
-                      value={voiceId}
-                    >
-                      {selectedModel.voices.map(voice => (
-                        <option key={voice.id} value={voice.id}>{tr(voice.label)}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedModel.voices.map(voice => (
-                      <Button
-                        key={voice.id}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          setVoiceId(voice.id);
-                          setPrompt(voice.example);
-                        }}
-                      >
-                        {tr('填入')}
-                        {' '}
-                        {' '}
-                        {' '}
-                        {tr(voice.label)}
-                        {' '}
-                        {' '}
-                        {' '}
-                        {tr('示例')}
-                      </Button>
-                    ))}
                   </div>
-                </div>
+                  <InputGroupAddon align="block-end" className="shrink-0 gap-2 px-3 py-3 text-foreground">
+                    {needsImage && (
+                      <InputGroupButton size="icon-sm" aria-label={tr('添加图片')} onClick={() => chooseFile()} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-primary/10">
+                        <Plus className="size-5!" />
+                      </InputGroupButton>
+                    )}
+                    {modelPicker}
+                    <InputGroupButton
+                      type={running ? 'button' : 'submit'}
+                      size="icon-sm"
+                      variant="default"
+                      aria-label={running ? tr('中断') : tr('开始推理')}
+                      title={running ? tr('中断') : !ready ? tr('请先选择并加载模型') : missingFile ? tr('请先添加附件') : missingText ? tr('请填入比较内容') : missingPrompt ? tr(speech ? '请输入朗读文本' : '请输入提示词') : tr('开始推理')}
+                      disabled={running ? false : disabled}
+                      className="ml-auto grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+                      onClick={running ? () => session?.interrupt?.() : undefined}
+                    >
+                      {running
+                        ? <Square size={16} fill="currentColor" />
+                        : loading && !ready
+                          ? <LoaderCircle size={20} className="motion-safe:animate-spin" />
+                          : <ArrowUp size={22} />}
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
               )}
-
-            </div>
-            <InputGroupAddon align="block-end" className="shrink-0 gap-2 px-3 py-3 text-foreground">
-              {(needsImage || audio) && (
-                <>
-                  <input
-                    ref={attachmentRef}
-                    type="file"
-                    className="hidden"
-                    accept={audio ? 'audio/*' : 'image/*'}
-                    multiple={twoImages}
-                    onChange={(event) => {
-                      if (event.target.files)
-                        attach(event.target.files, targetRef.current);
-                      event.target.value = '';
-                    }}
-                  />
-                  <InputGroupButton size="icon-sm" aria-label={audio ? tr('添加音频') : tr('添加图片')} onClick={() => chooseFile()} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-primary/10">
-                    <Plus className="size-5!" />
-                  </InputGroupButton>
-                </>
-              )}
-              <ModelPicker
-                busy={busy}
-                cacheById={cacheById}
-                canLoad={canLoad}
-                capabilityLabel={tr(current?.label)}
-                error={error}
-                fileInputRef={fileInputRef}
-                gpuMessage={!gpu?.ok ? tr(gpu?.reason ?? '正在检查 WebGPU…') : ''}
-                loadingId={loadingId}
-                loadingIds={loadingIds}
-                models={models}
-                pendingHighEnd={pendingHighEnd}
-                persistDir={persistDir}
-                progress={progress}
-                progressById={progressById}
-                selectedId={loraChanged ? undefined : selectedModel?.id}
-                onKeepCurrent={keepCurrentModel}
-                selectedLabel={selectedModel ? modelLabel(tr(selectedModel.label), selectedModel.dtype) : tr('选择模型')}
-                open={pickerOpen}
-                onConfirmHub={model => requestHub(model, true)}
-                onDelete={model => void removeDownloaded(model)}
-                onOpenChange={(open) => {
-                  setPickerOpen(open);
-                  if (open)
-                    void refreshCache(models);
-                  if (!open)
-                    setPendingHighEnd(null);
-                }}
-                onPickDirectory={() => void pickDirectory()}
-                onPickHub={requestHub}
-                onWebkitDirectory={files => void onWebkitDirectory(files)}
-                setPendingHighEnd={setPendingHighEnd}
-              />
-              <InputGroupButton
-                type={running ? 'button' : 'submit'}
-                size="icon-sm"
-                variant="default"
-                aria-label={running ? tr('中断') : tr('开始推理')}
-                title={running ? tr('中断') : !ready ? tr('请先选择并加载模型') : missingFile ? tr('请先添加附件') : missingText ? tr('请填入比较内容') : missingPrompt ? tr('请输入提示词') : tr('开始推理')}
-                disabled={running ? false : disabled}
-                className="ml-auto grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
-                onClick={running ? () => session?.interrupt?.() : undefined}
-              >
-                {running
-                  ? <Square size={16} fill="currentColor" />
-                  : loading && !ready
-                    ? <LoaderCircle size={20} className="motion-safe:animate-spin" />
-                    : <ArrowUp size={22} />}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
         </form>
         <p className="mt-3 flex shrink-0 items-center justify-center gap-1.5 text-xs text-muted-foreground">
           <LockKeyhole size={13} />

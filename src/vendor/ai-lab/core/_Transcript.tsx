@@ -8,6 +8,7 @@ import { Message, MessageContent, MessageFooter, MessageGroup, MessageHeader } f
 import { MessageScrollerItem } from './ui/message-scroller';
 import { Cpu } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import AudioPlayer from './_AudioPlayer';
 import { useLabLanguage } from './_language';
 import { formatReplyTiming } from './_logic';
 import { imageModes, vectorModes } from './_modes';
@@ -35,8 +36,8 @@ export default function Transcript({ liveText, liveTiming, running, turns }: {
           <MessageScrollerItem key={id} messageId={id} className="pt-5">
             <MessageGroup className="gap-6">
               <Message align="end">
-                <Bubble variant="muted" className="max-w-[90%] sm:max-w-[80%]">
-                  <BubbleContent className="grid min-w-0 grid-cols-1 gap-2 rounded-2xl rounded-br-sm bg-primary/10! px-5 py-3 text-base">
+                <Bubble variant="muted" className={input.audioUrl ? 'w-full max-w-full sm:max-w-[80%]' : 'max-w-[90%] sm:max-w-[80%]'}>
+                  <BubbleContent className="grid w-full min-w-0 grid-cols-1 gap-2 rounded-2xl rounded-br-sm bg-primary/10! px-5 py-3 text-base">
                     {(input.imageUrl || input.imageUrl2) && (
                       <div className="flex gap-2">
                         {[input.imageUrl, input.imageUrl2].map((src, i) => src && (
@@ -46,11 +47,7 @@ export default function Transcript({ liveText, liveTiming, running, turns }: {
                         ))}
                       </div>
                     )}
-                    {input.audioUrl && (
-                      <Attachment className="max-w-full rounded-full border-0">
-                        <audio controls preload="none" className="max-w-full" src={input.audioUrl} />
-                      </Attachment>
-                    )}
+                    {input.audioUrl && <AudioPlayer key={input.audioUrl} src={input.audioUrl} />}
                     {text && <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>}
                   </BubbleContent>
                 </Bubble>
@@ -91,11 +88,7 @@ export default function Transcript({ liveText, liveTiming, running, turns }: {
                             <img alt={tr('结果')} className="max-h-[60dvh] object-contain" src={output.imageUrl} />
                           </Attachment>
                         )}
-                        {output?.audioUrl && (
-                          <Attachment className="w-full rounded-full border-0">
-                            <audio className="w-full" preload="none" controls src={output.audioUrl} />
-                          </Attachment>
-                        )}
+                        {output?.audioUrl && <AudioPlayer key={output.audioUrl} src={output.audioUrl} />}
                         {output?.videoUrl && (
                           <Attachment className="w-full overflow-hidden border-border">
                             <video className="max-h-[480px] w-full" preload="metadata" controls src={output.videoUrl} />

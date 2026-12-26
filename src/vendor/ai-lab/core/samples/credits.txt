@@ -1,0 +1,6 @@
+Google FLEURS, development split. Conneau et al. (2022).
+https://huggingface.co/datasets/google/fleurs
+Creative Commons Attribution 4.0 https://creativecommons.org/licenses/by/4.0/
+Loudness normalized and converted from WAV to mono 16 kHz MP3. Original file names (without .wav):
+cmn_hans_cn: 10149760684641961155, 10291819997967779677
+en_us: 10010138729160973689, 10280794863324544626

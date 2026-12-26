@@ -11,10 +11,13 @@ interface PendingRun {
 
 // Give each text model a separate ONNX/WASM heap while the previous one is still usable.
 export function loadModel(options: Parameters<typeof loadCatalogModel>[0]): Promise<LoadedSession> {
-  if (options.capability !== 'text-generation' || typeof Worker === 'undefined')
+  const { capability, localFiles, modelId, onProgress, signal } = options;
+  if (signal?.aborted)
+    return Promise.reject(signal.reason);
+  if (capability !== 'text-generation' || typeof Worker === 'undefined')
     return loadCatalogModel(options);
 
-  const model = resolveCatalogLoad(options.capability, options.modelId);
+  const model = resolveCatalogLoad(capability, modelId);
   const worker = new Worker(new URL('./_textWorker.ts', import.meta.url), { type: 'module' });
   const send = (message: TextRequest) => worker.postMessage(message);
   let pending: PendingRun | undefined;
@@ -28,10 +31,15 @@ export function loadModel(options: Parameters<typeof loadCatalogModel>[0]): Prom
 
   return new Promise((resolve, reject) => {
     let ready = false;
+    function cancel() {
+      fail(signal?.reason);
+    }
     function fail(error: Error) {
+      signal?.removeEventListener('abort', cancel);
       close(error);
       reject(error);
     }
+    signal?.addEventListener('abort', cancel, { once: true });
     worker.onerror = event => fail(new Error(event.message || '加载失败，仍停留在当前能力。'));
     worker.onmessageerror = () => fail(new Error('加载失败，仍停留在当前能力。'));
     worker.onmessage = ({ data }: MessageEvent<TextResponse>) => {
@@ -44,9 +52,10 @@ export function loadModel(options: Parameters<typeof loadCatalogModel>[0]): Prom
           pending = undefined;
           break;
         case 'progress':
-          options.onProgress?.(data.progress);
+          onProgress?.(data.progress);
           break;
         case 'ready':
+          signal?.removeEventListener('abort', cancel);
           ready = true;
           resolve({
             dispose: async () => close(new Error('上次运行中断')),
@@ -76,6 +85,6 @@ export function loadModel(options: Parameters<typeof loadCatalogModel>[0]): Prom
           break;
       }
     };
-    send({ localFiles: options.localFiles, modelId: model.id, type: 'load' });
+    send({ localFiles, modelId: model.id, type: 'load' });
   });
 }

@@ -1,0 +1,92 @@
+/* shadcn/ui shimmer, scoped to the lab and the host palette. */
+.lab-shimmer {
+  --shimmer-angle: 0deg;
+  --shimmer-color: var(--foreground);
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  --_base: currentColor;
+  --_highlight: var(--shimmer-color);
+
+  background-image: var(
+    --shimmer-image,
+    linear-gradient(
+      calc(90deg + var(--shimmer-angle)),
+      var(--_base) calc(50% - var(--_spread)),
+      color-mix(in oklch, var(--_highlight), var(--_base) 50%)
+        calc(50% - var(--_spread) * 0.5),
+      var(--_highlight) 50%,
+      color-mix(in oklch, var(--_highlight), var(--_base) 50%)
+        calc(50% + var(--_spread) * 0.5),
+      var(--_base) calc(50% + var(--_spread))
+    )
+  );
+  background-repeat: no-repeat;
+  background-size: calc(200% + var(--_spread) * 2) 100%;
+  background-position: 0 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: var(--shimmer-text-fill, transparent);
+  animation: lab-shimmer var(--shimmer-duration, 2s) linear infinite;
+
+  &:where([dir="rtl"], [dir="rtl"] *) {
+    animation-direction: reverse;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+@keyframes lab-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.lab-drawer {
+  transform: translateX(-105%);
+  transition:
+    transform 140ms var(--motion-ease, ease-out),
+    overlay 140ms allow-discrete,
+    display 140ms allow-discrete;
+}
+
+.lab-drawer[open] {
+  transform: translateX(0);
+  transition-duration: var(--motion-enter, 190ms);
+}
+
+.lab-drawer::backdrop {
+  background: rgb(0 0 0 / 0);
+  transition:
+    background 140ms ease-out,
+    overlay 140ms allow-discrete,
+    display 140ms allow-discrete;
+}
+
+.lab-drawer[open]::backdrop {
+  background: rgb(0 0 0 / 0.4);
+  transition-duration: var(--motion-enter, 190ms);
+}
+
+@starting-style {
+  .lab-drawer[open] {
+    transform: translateX(-105%);
+  }
+
+  .lab-drawer[open]::backdrop {
+    background: rgb(0 0 0 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-drawer,
+  .lab-drawer::backdrop {
+    transition: none;
+  }
+
+}

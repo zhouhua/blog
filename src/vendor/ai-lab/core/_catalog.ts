@@ -75,7 +75,6 @@ export interface CatalogModel {
 export interface VoiceOption {
   id: string;
   label: string;
-  example: string;
   file?: string;
 }
 
@@ -152,22 +151,114 @@ export const VISION_PRESETS = [
   { id: 'vqa', label: '回答问题', prompt: '图里最显眼的物体是什么？' },
 ] as const;
 
+export const SUPERTONIC_LANGUAGES = [
+  'en',
+  'ja',
+  'ko',
+  'fr',
+  'es',
+  'de',
+  'ar',
+  'bg',
+  'cs',
+  'da',
+  'el',
+  'et',
+  'fi',
+  'hi',
+  'hr',
+  'hu',
+  'id',
+  'it',
+  'lt',
+  'lv',
+  'nl',
+  'pl',
+  'pt',
+  'ro',
+  'ru',
+  'sk',
+  'sl',
+  'sv',
+  'tr',
+  'uk',
+  'vi',
+] as const;
+export type SupertonicLanguage = typeof SUPERTONIC_LANGUAGES[number];
+
+export const SPEECH_SAMPLES = [
+  {
+    label: '中文 · 夜班电台',
+    language: 'zh',
+    text: '晚上好，这里是午夜电台。刚才有位听众问，失眠的时候该听什么？我的建议是，先把明天的闹钟关掉。',
+  },
+  {
+    label: '中文 · 老街对话',
+    language: 'zh',
+    text: '“你还记得街角那家面馆吗？”“当然。老板总说最后一碗了，可咱俩每次去，都能吃上两碗。”',
+  },
+  {
+    label: '中文 · 悬疑旁白',
+    language: 'zh',
+    text: '停电后的第三分钟，楼道里响起了脚步声。一步，两步，停在了我家门口。接着，我听见了自己的声音。',
+  },
+  {
+    label: '英文 · 登机广播',
+    language: 'en',
+    text: 'Last call for flight forty-two to the Moon. Please have your boarding pass ready, and remember to leave your gravity boots at the gate.',
+  },
+  {
+    label: '英文 · 侦探独白',
+    language: 'en',
+    text: 'The clock stopped at midnight. The dog never barked. And yet, by sunrise, someone had stolen the entire piano.',
+  },
+  {
+    label: '英文 · 赛场解说',
+    language: 'en',
+    text: 'Ten seconds left. She looks to the left, spins to the right, takes the shot... and the crowd goes wild!',
+  },
+  {
+    label: '日语 · 末班车',
+    language: 'ja',
+    text: 'まもなく、最終電車が到着します。お忘れ物はありませんか。特に、今日言えなかった「ありがとう」を、置いていかないでくださいね。',
+  },
+  {
+    label: '韩语 · 雨夜来电',
+    language: 'ko',
+    text: '여보세요? 나 지금 네 집 앞이야. 비가 너무 많이 와서 그런데, 우산 하나만 빌려줄래? 아, 그리고 네가 좋아하는 빵도 사 왔어.',
+  },
+  {
+    label: '法语 · 街角面包店',
+    language: 'fr',
+    text: 'Tous les matins, à sept heures, le quartier se réveille au parfum du pain chaud. Moi, je viens pour les croissants, mais je reste pour les histoires du boulanger.',
+  },
+  {
+    label: '西班牙语 · 海边邀约',
+    language: 'es',
+    text: '¿Y si mañana nos escapamos a la playa? Tú traes la guitarra, yo llevo el café, y esta vez dejamos los teléfonos en casa.',
+  },
+  {
+    label: '德语 · 森林童话',
+    language: 'de',
+    text: 'Tief im Wald stand ein winziges Haus mit einer blauen Tür. Wer dreimal klopfte, hörte eine Stimme fragen: Hast du mir eine Geschichte mitgebracht?',
+  },
+] as const;
+
 const kokoroVoices: VoiceOption[] = [
-  { example: '你好，这是一段中文语音合成示例。', file: 'voices/zf_001.bin', id: 'zf_001', label: '中文女声 zf_001' },
-  { example: '今晚的风有点凉，我们早点回家吧。', file: 'voices/zm_009.bin', id: 'zm_009', label: '中文男声 zm_009' },
-  { example: 'Hello, this is an English voice sample.', file: 'voices/af_maple.bin', id: 'af_maple', label: '英文女声 af_maple' },
+  { file: 'voices/zf_001.bin', id: 'zf_001', label: '中文女声 zf_001' },
+  { file: 'voices/zm_009.bin', id: 'zm_009', label: '中文男声 zm_009' },
+  { file: 'voices/af_maple.bin', id: 'af_maple', label: '英文女声 af_maple' },
 ];
 
 const supertonicVoices: VoiceOption[] = [
-  { example: '你好，这是 Supertonic 的中文示例。', file: 'voice_styles/F1.json', id: 'F1', label: 'F1' },
-  { example: 'The quick brown fox jumps over the lazy dog.', file: 'voice_styles/M1.json', id: 'M1', label: 'M1' },
-  { example: '今天适合把模型留在自己的电脑上运行。', file: 'voice_styles/F2.json', id: 'F2', label: 'F2' },
-  { example: 'Browser inference keeps the prompt on this machine.', file: 'voice_styles/M2.json', id: 'M2', label: 'M2' },
+  { file: 'voice_styles/F1.json', id: 'F1', label: 'F1' },
+  { file: 'voice_styles/M1.json', id: 'M1', label: 'M1' },
+  { file: 'voice_styles/F2.json', id: 'F2', label: 'F2' },
+  { file: 'voice_styles/M2.json', id: 'M2', label: 'M2' },
 ];
 
 const speechT5Voices: VoiceOption[] = [
   {
-    example: 'Hello, this is a SpeechT5 English sample.',
     file: 'https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/speaker_embeddings.bin',
     id: 'default',
     label: '默认英文音色',

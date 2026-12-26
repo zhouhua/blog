@@ -24,3 +24,7 @@ Managed by Trellis. Edits outside this block are preserved; edits inside may be 
 
 `/uses` 的内容在 `src/data/uses/index.ts`。添加喜欢或正在用的东西之前，先读 `src/data/uses/AGENTS.md`，再决定放进已有分组、新建分组，还是放进子分类。不要预先发明分类，也不要在页面组件里写死分类。介绍文章、logo 和头图按 `.cursor/skills/add-uses-content/SKILL.md`。
 
+
+# 浏览器中的 AI 实验室
+
+`/projects/ai-lab` 的功能、模型、界面和测试在独立仓库 [browser-ai-lab](https://github.com/zhouhua/browser-ai-lab) 的 `src/core/` 维护。本地通常位于 `../browser-ai-lab`。博客只维护 Astro 入口、宿主适配、站点主题与项目链接。更新时按 `src/vendor/ai-lab/README.md` 同步经过验证的固定提交，保留语音样例和许可声明。不要直接编辑快照内的核心源码，也不要在路由目录另建一份 React 实现。
