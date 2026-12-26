@@ -12,10 +12,12 @@ import impeccableLogo from '../../assets/image/impeccable-logo.png';
 import iterm2Logo from '../../assets/image/iterm2.png';
 import lucideLogo from '../../assets/image/lucide-logo.png';
 import lxgwZhenkaiLogo from '../../assets/image/lxgw-zhenkai-logo.png';
+import mapleMonoLogo from '../../assets/image/maple-mono-logo.svg';
 import mosLogo from '../../assets/image/mos.png';
 import ohMyZshLogo from '../../assets/image/oh-my-zsh-logo.png';
 import opencodeLogo from '../../assets/image/opencode-logo.png';
 import openpanelLogo from '../../assets/image/openpanel-logo.png';
+import orcaLogo from '../../assets/image/orca-logo.png';
 import phosphoriconsLogo from '../../assets/image/phosphoricons-logo.png';
 import ponytailLogo from '../../assets/image/ponytail.png';
 import raycastLogo from '../../assets/image/raycast.png';
@@ -236,6 +238,12 @@ export const USES_GROUPS: UseGroup[] = [
         name: '霞鹜臻楷',
         note: '开源中文字体。基于霞鹜文楷加粗而来，后期用 AI 辅助补字。',
       },
+      {
+        href: 'https://font.subf.dev/zh-cn/',
+        logo: mapleMonoLogo,
+        name: 'maple-mono',
+        note: '支持编程连字的等宽字体。NF CN 版本还包含中文、日文字符和 Nerd Fonts 图标。',
+      },
     ],
     title: '字体',
   },
@@ -298,6 +306,12 @@ export const USES_GROUPS: UseGroup[] = [
         logo: cursorLogo,
         name: 'cursor',
         note: '编程用的 agent。把想法交给它，由它做成软件。',
+      },
+      {
+        href: '/uses/orca',
+        logo: orcaLogo,
+        name: 'orca',
+        note: '开源开发环境，支持在独立的 Git 工作树中并行运行多个编程 Agent。',
       },
     ],
     title: '编程 Agent',

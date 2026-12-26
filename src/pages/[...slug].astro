@@ -46,7 +46,11 @@ const ogImageType = hero?.format
 @reference '../styles/global.css';
 
 .hero {
-  max-width: calc(min(1560px, 100%));
+  max-width: min(100%, 1000px);
+  @media (width >= 40rem) {
+    width: min(var(--hero-width), calc(clamp(240px, 42svh, 460px) * var(--hero-ratio)));
+    height: auto;
+  }
   margin: 0 auto;
   box-shadow:
     0 30px 60px -10px rgba(0, 0, 0, 0.2),
@@ -82,9 +86,10 @@ const ogImageType = hero?.format
         priority
         quality={82}
         class="hero relative"
-        pictureAttributes={{ class: 'max-sm:w-full' }}
+        pictureAttributes={{ class: 'w-full' }}
+        style={{ '--hero-ratio': hero.width / hero.height, '--hero-width': String(hero.width).concat('px') }}
         formats={['webp', 'jpg']}
-        sizes={`(max-width: 1560px) 100vw, ${Math.min(1560, hero.width)}px`}
+        sizes={`(max-width: 639px) 100vw, min(100vw, 1000px, calc(clamp(240px, 42svh, 460px) * ${hero.width / hero.height}))`}
         src={hero}
         widths={[360, 640, 800, 1000, 1280, 1560].filter(width => width < hero.width).concat(hero.width)}
       />
@@ -106,6 +111,6 @@ const ogImageType = hero?.format
         <div class="section-heading-divider colorModeTransition" />
       </div>
       <ArticlesPair gridLayout="tiles" posts={next} reverse={false} />
-      <div class="mb-[65px]" />
+      <div class="mb-8" />
   </Container>
 </PageLayout>

@@ -26,7 +26,7 @@ const { timeToRead, wordCount } = getReadInfo(html);
 @reference '../styles/global.css';
 
 .ArticleLink {
-  transition: transform 0.33s var(--ease-out-quart);
+  transition: transform var(--motion-enter) var(--motion-ease);
   -webkit-tap-highlight-color: rgba(255, 255, 255, 0);
   &:hover .ImageContainer,
   &:focus .ImageContainer {
@@ -48,7 +48,8 @@ const { timeToRead, wordCount } = getReadInfo(html);
       box-shadow: initial;
     }
     &:active {
-      transform: scale(0.97) translateY(3px);
+      transform: scale(0.985);
+      transition-duration: var(--motion-press);
     }
   }
 }
@@ -134,6 +135,13 @@ const { timeToRead, wordCount } = getReadInfo(html);
   line-height: 1.33;
   transition: color 0.3s ease-in-out;
 }
+@media (prefers-reduced-motion: reduce) {
+  .ArticleLink:active,
+  .ArticleLink:is(:hover, :focus) .ImageContainer {
+    transform: none;
+    transition: none;
+  }
+}
 </style>
 
 <a
@@ -149,12 +157,13 @@ const { timeToRead, wordCount } = getReadInfo(html);
       class={cn('ImageContainer', { narrow })}
       style={{
         '--image-height': `${gridLayout === 'tiles' ? '280px' : '250px'}`,
-        '--image-margin-bottom': `${gridLayout === 'tiles' ? '30px' : '0px'}`,
+        '--image-margin-bottom': `${gridLayout === 'tiles' ? '18px' : '0px'}`,
       }}
     >
       <Image
         alt={`文章《${post.data.title}》的题图`}
         class="w-full h-full object-cover"
+        data-motion={priority ? undefined : 'reveal'}
         fetchpriority={priority ? 'high' : 'low'}
         loading={priority ? 'eager' : 'lazy'}
         quality={76}
@@ -169,7 +178,7 @@ const { timeToRead, wordCount } = getReadInfo(html);
         class={cn(
           'Title',
           'limitToTwoLines',
-          'mb-2 text-lg wrap-anywhere sm:mb-[15px] sm:px-0 sm:pt-0 sm:text-2xl sm:leading-[1.45]',
+          'mb-2 text-lg wrap-anywhere sm:mb-2 sm:px-0 sm:pt-0 sm:text-2xl sm:leading-[1.45]',
         )}
       >
         {post.data.title}
@@ -178,7 +187,7 @@ const { timeToRead, wordCount } = getReadInfo(html);
         class={cn(
           'limitToTwoLines',
           'max-sm:hidden! font-sans text-base text-gray',
-          'colorModeTransition sm:mb-5 sm:max-w-full sm:px-0 sm:py-0',
+          'colorModeTransition sm:mb-3 sm:max-w-full sm:px-0 sm:py-0',
         )}
       >
         {excerpt}

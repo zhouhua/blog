@@ -45,7 +45,7 @@ export default function JournalList({ items }: Props) {
       ? (
           <div
             className={cn(
-              index === 0 ? 'mb-8' : 'mt-20 mb-8',
+              index === 0 ? 'mb-4' : 'mt-12 mb-4',
               'mx-auto flex max-w-[920px] items-center gap-5 px-2 sm:gap-3 sm:px-0',
               'after:bg-secondary/15 after:block after:h-px after:flex-1 after:content-[\'\']',
             )}
@@ -62,14 +62,14 @@ export default function JournalList({ items }: Props) {
           <div
             className={cn(
               'colorModeTransition',
-              'border-secondary/10 bg-card mx-auto mb-16 w-full max-w-[820px] overflow-hidden rounded-[28px] border border-solid',
+              'border-secondary/10 bg-card mx-auto mb-7 w-full max-w-[820px] overflow-hidden rounded-[28px] border border-solid',
             )}
             id={`journal${item.year}-${item.dateString}`}
             style={{
               boxShadow: '0 24px 50px -24px rgba(15,23,42,0.34), 0 12px 24px -18px rgba(15,23,42,0.28)',
             }}
           >
-            <div className="colorModeTransition border-secondary/10 flex flex-col items-end justify-between gap-6 border-b border-solid px-10 pt-7 pb-5 sm:flex-row sm:items-start sm:gap-3 sm:px-5 sm:pt-5 sm:pb-4 md:px-8">
+            <div className="colorModeTransition border-secondary/10 flex flex-col items-end justify-between gap-3 border-b border-solid px-5 pt-4 pb-3 sm:flex-row sm:items-start sm:pt-5 sm:pb-4 md:px-8">
               <a
                 className="colorModeTransition font-monospace text-[26px] leading-none font-semibold tracking-[0.08em] no-underline"
                 href={`/journal${item.year}-${item.dateString}`}

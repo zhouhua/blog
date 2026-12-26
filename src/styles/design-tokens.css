@@ -6,14 +6,18 @@
 
 @layer base {
   :root {
+    --page-intro: clamp(2rem, 5vw, 4rem);
+    --page-content: clamp(1.75rem, 4vw, 2.75rem);
+    --section-space: clamp(2.5rem, 5vw, 3.75rem);
+
     /* Section Heading Tokens */
     --section-heading-opacity: 0.6;
     --section-heading-gap: 1rem;
     --section-heading-divider-height: 1px;
-    --section-heading-margin-top: 5rem;
-    --section-heading-padding-bottom: 5rem;
-    --section-heading-padding-bottom-md: 3.75rem;
-    --section-heading-padding-bottom-sm: 2.5rem;
+    --section-heading-margin-top: var(--section-space);
+    --section-heading-padding-bottom: 1.5rem;
+    --section-heading-padding-bottom-md: 2rem;
+    --section-heading-padding-bottom-sm: 1.25rem;
   }
 }
 
@@ -29,6 +33,13 @@
  * </div>
  */
 @layer components {
+  .detail-heading {
+    width: 100%;
+    max-width: 800px;
+    margin: var(--page-intro) auto var(--page-content);
+    padding-inline: 20px;
+  }
+
   .section-heading {
     margin-top: var(--section-heading-margin-top);
     display: flex;
@@ -63,7 +74,7 @@
 
   @media (min-width: 48rem) {
     .section-heading-compact {
-      padding-bottom: calc(var(--section-heading-padding-bottom-sm) * 0.8);
+      padding-bottom: calc(var(--section-heading-padding-bottom-sm) * 1.25);
     }
   }
 }

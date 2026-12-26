@@ -2,7 +2,6 @@
 import Footer from '@components/Footer.astro';
 import Head from '@components/Head.astro';
 import Header from '@components/Header.astro';
-import { fade } from 'astro:transitions';
 import katexStyles from 'katex/dist/katex.css?url';
 
 type Props = {
@@ -63,7 +62,7 @@ const {
         跳到正文
       </a>
       <Header />
-      <main id="main" transition:animate={fade({ duration: '140ms' })}>
+      <main id="main" data-motion="page">
         <slot />
       </main>
       <Footer />

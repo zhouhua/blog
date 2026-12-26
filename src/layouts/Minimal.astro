@@ -19,7 +19,7 @@ const year = new Date().getFullYear();
   <head>
     <Head description={description} title={title} />
   </head>
-  <body class={workspace ? 'colorModeTransition bg-bg text-foreground' : undefined}>
+  <body class="colorModeTransition bg-bg text-foreground">
     <I18nProvider client:only="react">
       <slot />
     </I18nProvider>

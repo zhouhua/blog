@@ -1,16 +1,15 @@
 ---
 import Container from '@components/Container.astro';
 import ProjectTitle from '@components/ProjectTitle.astro';
-import { HOME } from '@consts';
-import projectList from '@content/projects/list';
+import { getProjectByPath } from '@content/projects/list';
 import PageLayout from '@layouts/PageLayout.astro';
 import ShortLink from './_link';
 
-const project = projectList[9]!;
+const { description, name } = getProjectByPath(Astro.url.pathname);
 ---
 
-<PageLayout description={project.description} title={`${HOME.TITLE} - ${project.name}`}>
-  <ProjectTitle description={project.description} title={project.name} />
+<PageLayout description={description} title={name}>
+  <ProjectTitle description={description} title={name} />
   <Container>
     <ShortLink client:only="react" />
   </Container>

@@ -25,6 +25,13 @@ export const aiLab: Project = {
 
 const list: Project[] = [
   {
+    description: '实时预览彩色流光边框，调整配色、光晕、宽度与速度',
+    group: 'demo/工具',
+    link: '/projects/window-glow',
+    name: '流光边框',
+    type: 'web',
+  },
+  {
     description: '在纸上书写，墨迹渗入后页面以手写笔迹浮现回答',
     group: 'AI 应用',
     link: 'https://inkara.zhouhua.site',
@@ -34,7 +41,7 @@ const list: Project[] = [
   },
   aiLab,
   {
-    description: '演示 font-feature-settings 的取值和效果',
+    description: '切换 Fira Code、Cascadia Code 和 Maple Mono，预览连字与字符变体并复制对应的 CSS',
     group: 'demo/工具',
     link: '/projects/font',
     name: 'CSS 字体连字特性演示',
@@ -167,6 +174,20 @@ const list: Project[] = [
     type: 'web',
   },
   {
+    description: '通过浏览器的 Battery Status API 显示设备剩余电量和充电状态',
+    hidden: true,
+    link: '/projects/battery',
+    name: '电池状态演示',
+    type: 'web',
+  },
+  {
+    description: '生成动态模糊色彩背景，支持实时预览',
+    hidden: true,
+    link: '/projects/animate-blurry',
+    name: 'Animated Blurry',
+    type: 'tool',
+  },
+  {
     description: '把应用图标拖入 macOS 系统设置，手动开启屏幕录制、辅助功能、输入监控或完全磁盘访问权限。',
     group: 'Rust 项目',
     link: '/projects/mac-permission-guide',
@@ -175,4 +196,14 @@ const list: Project[] = [
     type: 'github',
   },
 ];
+
+export function getProjectByPath(pathname: string): Project {
+  const path = pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const project = list.find(item => item.link === path)
+    ?? (path.startsWith(`${aiLab.link}/`) ? aiLab : undefined);
+  if (!project)
+    throw new Error(`找不到项目配置：${path}`);
+  return project;
+}
+
 export default list;

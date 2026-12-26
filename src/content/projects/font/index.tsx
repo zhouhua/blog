@@ -1,11 +1,11 @@
 import type { FC } from 'react';
 import { cn } from '@lib/utils';
-import Tooltip from '@react/components/Tooltip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@react/ui/select';
 import { Toaster } from '@react/ui/sonner';
 import copyToClipboard from 'copy-to-clipboard';
-import { Copy } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
+import { Check, Clipboard } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import styles from './index.module.css';
 
@@ -64,7 +64,7 @@ const charSets = [
   },
 ];
 
-const featureMap = [
+const firaFeatures = [
   {
     features: [
       { text: 'a', values: ['unset', 'cv01'] },
@@ -81,8 +81,8 @@ const featureMap = [
       { text: '&', values: ['unset', 'ss03'] },
       { text: '*', values: ['unset', 'cv15', 'cv16'] },
       { text: '()', values: ['unset', 'cv31'] },
-      { text: '{}', values: ['unset', 'ss29'] },
-      { text: '|', values: ['unset', 'ss30'] },
+      { text: '{}', values: ['unset', 'cv29'] },
+      { text: '|', values: ['unset', 'cv30'] },
     ],
     group: '字符变体',
     needLigatures: false,
@@ -109,6 +109,62 @@ const featureMap = [
     needLigatures: true,
   },
 ];
+
+// OpenType character variants and stylistic sets are specific to each font.
+const fontFeatures = {
+  'Cascadia Code': [
+    {
+      features: [{ text: '0', values: ['unset', 'zero', 'ss19'] }],
+      group: '字符变体',
+      needLigatures: false,
+    },
+    {
+      features: [{ text: '~=', values: ['unset', 'ss02'] }],
+      group: '连字特性变体',
+      needLigatures: true,
+    },
+  ],
+  'Fira Code': firaFeatures,
+  'Maple Mono': [
+    {
+      features: [
+        { text: '0', values: ['unset', 'zero'] },
+        { text: 'Q', values: ['unset', 'cv01'] },
+        { text: 'a', values: ['unset', 'cv02'] },
+        { text: 'i', values: ['unset', 'cv03', 'cv06'] },
+        { text: '1l', values: ['unset', 'cv04'] },
+        { text: 'g', values: ['unset', 'cv05'] },
+        { text: 'J', values: ['unset', 'cv07'] },
+        { text: 'r', values: ['unset', 'cv08'] },
+        { text: '7', values: ['unset', 'cv09'] },
+        { text: 'zZ', values: ['unset', 'cv10'] },
+        { text: 'f', values: ['unset', 'cv11'] },
+        { text: ',;', values: ['unset', 'cv61'] },
+        { text: '?', values: ['unset', 'cv62'] },
+        { text: '&', values: ['unset', 'cv65'] },
+      ],
+      group: '字符变体',
+      needLigatures: false,
+    },
+    {
+      features: [
+        { text: '== !=', values: ['unset', 'ss01'] },
+        { text: '<= >=', values: ['unset', 'ss02', 'cv63', 'cv64'] },
+        { text: '__', values: ['unset', 'ss04'] },
+        { text: '>>', values: ['unset', 'ss07'] },
+        { text: '>>=', values: ['unset', 'ss08'] },
+        { text: '~=', values: ['unset', 'ss09'] },
+        { text: '=~ !~', values: ['unset', 'ss10'] },
+        { text: '/= |=', values: ['unset', 'ss11'] },
+        { text: '<| |>', values: ['unset', 'cv66'] },
+      ],
+      group: '连字特性变体',
+      needLigatures: true,
+    },
+  ],
+} satisfies Record<string, typeof firaFeatures>;
+
+type FontName = keyof typeof fontFeatures;
 
 const arrows = [
   {
@@ -155,40 +211,64 @@ const ligaturesOptions: LigaturesOptionType[] = [
 ];
 
 const Font: FC = () => {
-  const featureValueMapRef = useRef<Record<string, string>>({});
-  const [feature, setFeature] = useState('');
+  const [font, setFont] = useState<FontName>('Fira Code');
   const [ligatures, setLigatures] = useState<LigaturesType>('normal');
-  const collect = useCallback((key: string, value: string) => {
-    featureValueMapRef.current[key] = value;
-    setFeature(
-      Object.values(featureValueMapRef.current)
-        .filter(Boolean)
-        .filter(v => v !== 'unset')
-        .map(v => `'${v}'`)
-        .join(', '),
-    );
-  }, [featureValueMapRef]);
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const groups: typeof firaFeatures = fontFeatures[font];
+  const visibleGroups = groups.filter(group => !group.needLigatures || ligatures === 'normal');
+  const feature = visibleGroups
+    .flatMap(group => group.features.map(({ text }) => selections[font + text]))
+    .filter(value => value && value !== 'unset')
+    .map(value => `'${value}'`)
+    .join(', ');
+  const fontFamily = `'Demo ${font}', monospace`;
+  const previewStyle = { fontFamily, fontFeatureSettings: feature, fontVariantLigatures: ligatures };
+  const css = [
+    `font-family: '${font}', monospace;`,
+    `font-variant-ligatures: ${ligatures};`,
+    `font-feature-settings: ${feature || 'unset'};`,
+  ];
 
-  const copy = useCallback(() => {
-    copyToClipboard(`font-variant-ligatures: ${ligatures};
-font-feature-settings: ${feature || 'unset'};`, {
-      onCopy() {
-        toast.success('复制成功!');
-      },
-    });
-  }, [feature, ligatures]);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied)
+      return;
+    const timer = window.setTimeout(setCopied, 1800, false);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  function copy() {
+    if (copyToClipboard(css.join('\n'))) {
+      setCopied(true);
+      toast.success('复制成功');
+    }
+  }
+
   return (
     <>
       <div className="colorModeTransition daisy-mockup-window mt-20 border border-gray/40 bg-gray/10 text-secondary-foreground">
         <div className="text colorModeTransition bg-bg px-4 py-10">
           <div className={cn(styles.box, 'mb-8')}>
             <h3 className={cn(styles.title, 'colorModeTransition')}>控制：</h3>
-            <div className="flex cursor-pointer justify-between">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-secondary-foreground/80">编程字体</span>
+              <Select value={font} onValueChange={value => setFont(value as FontName)}>
+                <SelectTrigger aria-label="编程字体" className="w-[180px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.keys(fontFeatures).map(name => (
+                    <SelectItem key={name} value={name}>{name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between gap-2">
               <span className="colorModeTransition mb-1 mt-2 text-secondary-foreground/80">
                 连字特性
               </span>
               <Select value={ligatures} onValueChange={value => setLigatures(value as LigaturesType)}>
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger aria-label="连字特性" className="w-[180px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -199,43 +279,43 @@ font-feature-settings: ${feature || 'unset'};`, {
               </Select>
             </div>
 
-            {featureMap.map(
-              ({ features, group, needLigatures }) =>
-                (!needLigatures || ligatures === 'normal') && (
-                  <div key={group}>
-                    <h4 className="colorModeTransition mb-1 mt-2 text-secondary-foreground/80">
-                      {group}
-                    </h4>
-                    <div className="flex flex-wrap">
-                      {features.map(({ long, text, values }) => (
-                        <Select
-                          key={group + text}
-                          defaultValue={values[0]!}
-                          onValueChange={value => collect(group + text, value)}
-                        >
-                          <SelectTrigger className={cn('m-4', long ? 'w-56' : 'w-24')}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {values.map(value => (
-                              <SelectItem key={value} value={value}>
-                                <span
-                                  className="font-monospace"
-                                  style={{
-                                    fontFeatureSettings: value !== 'unset' ? `'${value}'` : 'unset',
-                                  }}
-                                >
-                                  {text}
-                                </span>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ))}
-                    </div>
-                  </div>
-                ),
-            )}
+            <div className="my-4 break-words rounded-md bg-gray/10 p-3 text-lg" style={previewStyle}>
+              {'0O 1il a g Q  -> => <= >= == === != !== ~='}
+            </div>
+            {visibleGroups.map(({ features, group }) => (
+              <div key={group}>
+                <h4 className="colorModeTransition mb-1 mt-2 text-secondary-foreground/80">
+                  {group}
+                </h4>
+                <div className="flex flex-wrap">
+                  {features.map(({ long, text, values }) => (
+                    <Select
+                      key={group + text}
+                      value={selections[font + text] ?? 'unset'}
+                      onValueChange={value => setSelections(prev => ({ ...prev, [font + text]: value }))}
+                    >
+                      <SelectTrigger aria-label={group + text} className={cn('m-2', long ? 'w-56' : 'w-24')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {values.map(value => (
+                          <SelectItem key={value} value={value}>
+                            <span
+                              style={{
+                                fontFamily,
+                                fontFeatureSettings: value !== 'unset' ? `'${value}'` : 'unset',
+                              }}
+                            >
+                              {text}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
           <div className={cn(styles.box, 'mb-8')}>
             <h3 className={cn(styles.title, 'colorModeTransition')}>预览：</h3>
@@ -247,18 +327,12 @@ font-feature-settings: ${feature || 'unset'};`, {
                     {sets.map(({ content, name }) => (
                       <div
                         key={name}
-                        className="mt-2 flex w-1/2 pl-4 text-sm leading-6 md:w-full"
+                        className="mt-2 flex w-full flex-col text-sm leading-6 sm:flex-row sm:pl-4"
                       >
-                        <div className="w-36">{name}</div>
+                        <div className="w-36 shrink-0">{name}</div>
                         <div
-                          className={cn(
-                            styles.code,
-                            'colorModeTransition text-secondary-foreground/80',
-                          )}
-                          style={{
-                            fontFeatureSettings: feature,
-                            fontVariantLigatures: ligatures,
-                          }}
+                          className="colorModeTransition min-w-0 break-words text-secondary-foreground/80"
+                          style={previewStyle}
                         >
                           {content.map(str => (
                             <div key={str}>{str}</div>
@@ -275,17 +349,18 @@ font-feature-settings: ${feature || 'unset'};`, {
           <div className={cn(styles.box)}>
             <h3 className={cn(styles.title, 'colorModeTransition')}>箭头：</h3>
             <div className="flex flex-wrap">
-              <div className="mb-4 w-1/2 pl-4 sm:w-full">
+              <div className="mb-4 w-full sm:pl-4">
                 {arrows.map(({ contents, title }) => (
                   <div key={title}>
                     <h4>{title}</h4>
                     {contents.map(content => (
                       <div
                         key={content}
-                        className="colorModeTransition font-monospace text-sm text-secondary-foreground/80"
+                        className="colorModeTransition break-words text-sm text-secondary-foreground/80"
+                        style={{ fontFamily }}
                       >
                         <div style={{ fontVariantLigatures: 'normal' }}>{content}</div>
-                        <div className=" opacity-40" style={{ fontVariantLigatures: 'none' }}>
+                        <div className="opacity-40" style={{ fontVariantLigatures: 'none' }}>
                           {content}
                         </div>
                       </div>
@@ -294,12 +369,13 @@ font-feature-settings: ${feature || 'unset'};`, {
                 ))}
               </div>
               {arrowConbine.map(({ char, title, variant }) => (
-                <div key={title} className="w-1/4 pl-4 sm:w-1/2">
+                <div key={title} className="w-1/2 sm:pl-4">
                   <h4>{title}</h4>
                   {variant.map(v => (
                     <div
                       key={`${title}${v}`}
-                      className="colorModeTransition font-monospace text-sm text-secondary-foreground/80"
+                      className="colorModeTransition break-words text-sm text-secondary-foreground/80"
+                      style={{ fontFamily }}
                     >
                       <div style={{ fontVariantLigatures: 'normal' }}>
                         {[0, 1, 2]
@@ -328,34 +404,28 @@ font-feature-settings: ${feature || 'unset'};`, {
         </div>
       </div>
       <div className="colorModeTransition daisy-mockup-code relative mt-10 overflow-visible border border-gray/40 bg-gray/10 text-secondary-foreground">
-        <pre data-prefix="1">
-          <code>
-            font-variant-ligatures:
-            {' '}
-            <i>{ligatures}</i>
-            ;
-          </code>
-        </pre>
-        <pre data-prefix="2">
-          <code>
-            font-feature-settings:
-            {' '}
-            <i>{feature || 'unset'}</i>
-            ;
-          </code>
-        </pre>
-        <div className={cn('absolute right-4 top-2')}>
-          <Tooltip content="复制代码">
-            <div
-              className="colorModeTransition cursor-pointer rounded-md bg-gray/20 px-5 py-1"
-              onClick={copy}
-            >
-              <Copy className="inline-block" />
-            </div>
-          </Tooltip>
-        </div>
+        {css.map((line, index) => (
+          <pre key={line} className="flex w-full whitespace-pre-wrap pr-3 before:shrink-0" data-prefix={index + 1}>
+            <code className="min-w-0 wrap-anywhere">{line}</code>
+          </pre>
+        ))}
+        <button
+          aria-label="复制代码"
+          className={cn(
+            'absolute right-2 top-1 flex h-11 min-w-19 cursor-pointer items-center justify-center gap-1.5',
+            'rounded-lg font-sans text-xs transition-colors hover:bg-foreground/5 hover:text-foreground',
+            'focus-visible:outline-2 focus-visible:outline-accent-foreground',
+            copied ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground',
+          )}
+          onClick={copy}
+          title="复制代码"
+          type="button"
+        >
+          {copied ? <Check aria-hidden size={15} /> : <Clipboard aria-hidden size={15} strokeWidth={1.6} />}
+          {copied ? '已复制' : '复制'}
+        </button>
       </div>
-      <Toaster position="top-right" />
+      {createPortal(<Toaster position="top-right" />, document.body)}
     </>
   );
 };

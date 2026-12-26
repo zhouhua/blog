@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { load } from 'cheerio';
 import { withAstroDevServer } from './helpers/astro-dev-server.mjs';
 
 const VITE_CLIENT_RUNTIME_RE = /createHotContext|updateStyle|removeStyle/;
@@ -8,12 +9,10 @@ const USES_GROUP_NAV_RE = /<nav[^>]*aria-label="分组"/;
 const USES_SUBGROUP_NAV_RE = /<nav[^>]*aria-label="Skill的子分类"/;
 const USES_SKILL_H2_RE = /<h2[^>]*>Skill<\/h2>/;
 const USES_METHOD_H3_RE = /<h3[^>]*>方法论<\/h3>/;
-const HOME_ARTICLES_H2_RE = /<h2[^>]*>精选文章<\/h2>/;
+const HOME_ARTICLES_H2_RE = /<h2[^>]*>文章<\/h2>/;
 const HOME_PROJECTS_H2_RE = /<h2[^>]*>项目<\/h2>/;
 const HOME_JOURNALS_H2_RE = /<h2[^>]*>最新随笔<\/h2>/;
 const HOME_USES_H2_RE = /<h2[^>]*>在用<\/h2>/;
-const HOME_SKILL_H3_RE = /<h3[^>]*>Skill<\/h3>/;
-const HOME_METHOD_H4_RE = /<h4[^>]*>方法论<\/h4>/;
 const ANY_SUBGROUP_NAV_RE = /aria-label="[^"]*的子分类"/;
 
 function headingIndex(html, pattern) {
@@ -40,7 +39,7 @@ test('dev server serves vite client and non-homepage routes', async () => {
     assert.ok(!viteClientSource.includes('<title>Error</title>'), 'expected vite client to return JavaScript instead of an error document');
     assert.match(viteClientSource, VITE_CLIENT_RUNTIME_RE);
 
-    for (const pathname of ['/about', '/photo/2022']) {
+    for (const pathname of ['/about', '/projects/ai-lab', '/uses/orca']) {
       const response = await fetch(new URL(pathname, baseUrl));
       const html = await response.text();
 
@@ -84,8 +83,24 @@ test('homepage sections follow the header order and include every uses item', as
 
     assert.equal(response.status, 200);
     assert.ok(articles >= 0 && projects > articles && journals > projects && uses > journals);
-    assert.match(html, HOME_SKILL_H3_RE);
-    assert.match(html, HOME_METHOD_H4_RE);
+    const $ = load(html);
+    const usesResponse = await fetch(new URL('/uses', baseUrl));
+    assert.equal(usesResponse.status, 200);
+    const overview = load(await usesResponse.text());
+    overview('.use-card .sr-only').remove();
+    const groups = overview('section[id]').filter((_, el) => overview(el).find('h2').length > 0);
+    assert.ok(groups.length > 0);
+    assert.equal($('.uses-group').length, groups.length);
+    groups.each((index, el) => {
+      const group = overview(el);
+      const summary = $('.uses-group').eq(index);
+      const link = summary.find('h3 a');
+      assert.equal(link.attr('href'), `/uses#${group.attr('id')}`);
+      assert.equal(link.text().trim(), group.find('h2').text().trim());
+      const names = group.find('.use-card').map((_, card) => overview(card).find('p').first().text().trim()).get();
+      assert.ok(names.length > 0);
+      assert.deepEqual(summary.find('.uses-names').text().trim().split(' · '), names);
+    });
     assert.doesNotMatch(html, USES_SKILL_H2_RE);
     assert.doesNotMatch(html, USES_GROUP_NAV_RE);
     assert.doesNotMatch(html, ANY_SUBGROUP_NAV_RE);

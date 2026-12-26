@@ -215,7 +215,7 @@ function ProjectList() {
       `}
         </style>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '3rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
           {allGroups.map(({ group, items }) => (
             <section key={group}>
               <div className="group-header" data-language={LANGUAGE_GROUPS.includes(group) || undefined}>

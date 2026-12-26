@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './design-tokens.css';
+@import './motion.css';
 @custom-variant dark (&:where(.dark, .dark *));
 @plugin 'daisyui' {
   prefix: 'daisy-';
@@ -379,8 +380,7 @@ article [data-rehype-pretty-code-figure].is-collapsible:not(.is-collapsed) .code
 /* Article code blocks (rehype-pretty-code) */
 article [data-rehype-pretty-code-figure] {
   margin-inline: auto;
-  margin-top: 15px;
-  margin-bottom: 50px;
+  margin-block: 0;
   width: 100%;
   max-width: 800px;
   position: relative;
@@ -598,8 +598,8 @@ article p:has(> picture:only-child) {
 }
 
 .article-columns {
-  @apply mx-auto mb-[35px] mt-0 flex w-full max-w-[540px] flex-col items-center gap-5;
-  @apply sm:mb-[25px] sm:max-w-[620px];
+  @apply mx-auto flex w-full max-w-[540px] flex-col items-center gap-5;
+  @apply sm:max-w-[620px];
   @apply md:grid md:max-w-[760px] md:items-center md:gap-x-5 md:gap-y-4;
 }
 
@@ -700,31 +700,4 @@ svg .label {
   padding: 0;
   display: block;
   line-height: 20px;
-}
-
-/* Only show feedback when the next document is still being prepared. */
-html[data-navigating]::before {
-  content: '';
-  position: fixed;
-  inset: 0 0 auto;
-  height: 2px;
-  z-index: 9999;
-  pointer-events: none;
-  background: var(--primary);
-  transform-origin: left;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html[data-navigating]::before {
-    animation: navigation-progress 2.4s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-}
-
-@keyframes navigation-progress {
-  from {
-    transform: scaleX(0.08);
-  }
-  to {
-    transform: scaleX(0.92);
-  }
 }

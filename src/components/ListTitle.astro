@@ -29,11 +29,11 @@ const { description, mobileTitle, tag, title } = Astro.props;
 }
 </style>
 
-<Container class="relative">
+<Container class="relative pt-(--page-intro) pb-(--page-content)">
   {Astro.url.pathname === '/' && <HomeDither />}
   {tag
     ? (
-    <div class="my-10 flex flex-col gap-6 sm:my-16 sm:flex-row sm:items-center sm:justify-between lg:my-28">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <h1
         class={cn(
           'HeroHeading flex items-center',
@@ -59,32 +59,32 @@ const { description, mobileTitle, tag, title } = Astro.props;
   )
 : (
     <div
-      class={cn('mx-0 my-14 w-full sm:my-[100px] md:w-4/5')}
+      class={cn('mx-0 w-full md:w-4/5')}
       style={{ maxWidth: `800px` }}
     >
       <h1
         class={cn(
           'HeroHeading',
-          'colorModeTransition mb-6 text-[32px] font-semibold not-italic leading-[1.15]',
-          'sm:mb-10 sm:text-[52px]',
+          'colorModeTransition text-[30px] font-semibold not-italic leading-[1.15]',
+          'sm:text-[42px]',
         )}
       >
         {mobileTitle && <span class="sm:hidden">{mobileTitle}</span>}
         <span class:list={{ 'hidden sm:inline': mobileTitle }}>{title || '周骅的博客'}</span>
       </h1>
       {!title && (
-        <p class="colorModeTransition">
+        <p class="colorModeTransition mt-4">
           <span data-mark="highlight">有趣的灵魂终会相遇</span>
         </p>
       )}
       {description && (
-        <p class="colorModeTransition">
+        <p class="colorModeTransition mt-4">
           <span data-mark="highlight">{description}</span>
         </p>
       )}
     </div>
   )}
-  <div class="mb-20 hidden items-center justify-between md:flex md:mb-[100px]">
+  <div class="mt-7 hidden items-center justify-between md:flex">
     <Bio />
   </div>
 </Container>

@@ -148,9 +148,9 @@ test('homepage content sections use mobile-first article list layout', async () 
     ]);
 
     assert.match(indexSource, MOBILE_FIRST_COLUMNS_RE);
-    assertIncludesInOrder(listTitleSource, ['text-[32px]', 'sm:text-[52px]'], 'ListTitle hero heading');
-    assertIncludesInOrder(articleTitleSource, ['text-[30px]', 'sm:text-[38px]', 'md:text-[42px]', 'lg:text-[48px]'], 'ArticleTitle hero heading');
-    assertIncludesInOrder(projectTitleSource, ['text-[36px]', 'sm:text-[38px]', 'md:text-[42px]', 'lg:text-[48px]'], 'ProjectTitle hero heading');
+    assertIncludesInOrder(listTitleSource, ['text-[30px]', 'sm:text-[42px]'], 'ListTitle hero heading');
+    assertIncludesInOrder(articleTitleSource, ['text-[30px]', 'sm:text-[38px]', 'md:text-[42px]', 'lg:leading-[1.32]'], 'ArticleTitle hero heading');
+    assertIncludesInOrder(projectTitleSource, ['text-[30px]', 'sm:text-[38px]', 'md:text-[42px]', 'lg:leading-[1.32]'], 'ProjectTitle hero heading');
     assert.doesNotMatch(articleTitleSource, MIN_WIDTH_360_RE);
     assert.doesNotMatch(projectTitleSource, MIN_WIDTH_360_RE);
     assert.ok(!indexSource.includes('min-w-[360px]'), 'Expected homepage photo section to drop the 360px minimum width class');

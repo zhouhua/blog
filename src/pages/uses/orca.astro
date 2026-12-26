@@ -1,0 +1,63 @@
+---
+import logo from '@assets/image/orca-logo.png';
+import shareImage from '@assets/image/orca-share.png';
+import Container from '@components/Container.astro';
+import PageLayout from '@layouts/PageLayout.astro';
+import { Image } from 'astro:assets';
+
+const description = 'Orca 是一款开源开发环境，用于并行运行多个编程 Agent，管理会话并审查代码变更。';
+---
+
+<PageLayout
+  description={description}
+  image={shareImage.src}
+  imageAlt="Orca"
+  imageHeight={shareImage.height}
+  imageType="image/png"
+  imageWidth={shareImage.width}
+  title="Orca · 在用"
+>
+  <Container class="max-w-3xl pb-12 pt-8 sm:pt-14">
+    <a
+      class="text-sm text-muted-foreground underline-offset-4 hover:text-accent-foreground hover:underline"
+      href="/uses#coding-agents"
+    >
+      ← 返回在用
+    </a>
+    <div class="mt-8 flex items-center gap-4">
+      <Image alt="" height={56} src={logo} width={56} />
+      <h1 class="text-4xl font-semibold">Orca</h1>
+    </div>
+    <p class="mt-5 text-lg leading-8">{description}</p>
+    <nav aria-label="Orca 相关链接" class="mt-4 flex flex-wrap gap-x-6 text-accent-foreground underline underline-offset-4">
+      <a class="py-2" href="https://orca.dev/">官网</a>
+      <a class="py-2" href="https://orca.dev/docs">使用文档</a>
+      <a class="py-2" href="https://github.com/stablyai/orca">GitHub 仓库</a>
+    </nav>
+    <dl class="mt-6 divide-y divide-current/15 border-y border-current/15">
+      {[
+        {
+          label: '工作树',
+          text: 'Orca 通过 Git 工作树为同一仓库的不同分支创建独立目录。各目录中的文件修改互不覆盖，提交历史由仓库共享。',
+        },
+        {
+          label: '会话管理',
+          text: '每个工作树可以打开多个终端和 Agent 会话。用户可以切换会话、查看运行状态，并向 Agent 发送指令。',
+        },
+        {
+          label: '代码审查',
+          text: '内置差异视图按文件展示新增和删除的代码行。用户可以在 Orca 中查看变更、提交代码并推送到远程仓库。',
+        },
+        {
+          label: '运行环境',
+          text: '桌面端支持 macOS、Windows 和 Linux。Agent 默认在本机运行，也可以通过 SSH 在远程主机上运行。',
+        },
+      ].map(({ label, text }) => (
+        <div class="grid gap-2 py-5 sm:grid-cols-[7rem_1fr] sm:gap-6">
+          <dt class="font-semibold leading-7">{label}</dt>
+          <dd class="leading-7">{text}</dd>
+        </div>
+      ))}
+    </dl>
+  </Container>
+</PageLayout>

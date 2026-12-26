@@ -1,0 +1,16 @@
+---
+import lake from '@content/photos/2020/10-9/chaqia.jpg';
+import runner from '@content/photos/2020/10-10/runner.jpg';
+import sunrise from '@content/photos/2020/10-10/sunrise2.jpg';
+import { getProjectByPath } from '@content/projects/list';
+import Minimal from '@layouts/Minimal.astro';
+import { getImage } from 'astro:assets';
+import WindowGlow from './_index';
+
+const photos = await Promise.all([sunrise, lake, runner].map(async src =>
+  (await getImage({ format: 'webp', src, width: 900 })).src));
+const { description, name } = getProjectByPath(Astro.url.pathname);
+---
+<Minimal description={description} title={name}>
+  <WindowGlow photos={photos} client:only="react" />
+</Minimal>

@@ -167,3 +167,11 @@ document.addEventListener('astro:before-preparation', (event) => {
   };
 });
 </script>
+
+<script>
+// Capture non-bubbling image loads across swaps. Images remain visible without JavaScript.
+document.addEventListener('load', ({ target }) => {
+  if (target instanceof HTMLImageElement && target.dataset.motion === 'reveal')
+    target.dataset.loaded = '';
+}, true);
+</script>

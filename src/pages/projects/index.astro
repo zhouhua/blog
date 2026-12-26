@@ -1,14 +1,14 @@
 ---
 import Container from '@components/Container.astro';
 import ListTitle from '@components/ListTitle.astro';
-import { BLOG } from '@consts';
+import { PROJECTS } from '@consts';
 import PageLayout from '@layouts/PageLayout.astro';
 import ProjectList from '@react/components/ProjectList';
 ---
 
-<PageLayout description={BLOG.DESCRIPTION} title={BLOG.TITLE}>
+<PageLayout description={PROJECTS.DESCRIPTION} title={PROJECTS.TITLE}>
   <ListTitle
-    description="自娱自乐的空间"
+    description={PROJECTS.DESCRIPTION}
     mobileTitle="一些小项目"
     title="周骅的博客 - 一些小项目"
   />

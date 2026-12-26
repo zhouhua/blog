@@ -1,12 +1,12 @@
 ---
-import projectList from '@content/projects/list';
+import { getProjectByPath } from '@content/projects/list';
 import Minimal from '@layouts/Minimal.astro';
 import Contrast from './_index';
 import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
 
-const project = projectList.find(p => p.link === '/projects/collection/contrast');
+const { description, name } = getProjectByPath(Astro.url.pathname);
 ---
-<Minimal description={project?.description ?? '收集一些撞色配色'} title={project?.name ?? 'Clashing Colors Collection'}>
+<Minimal description={description} title={name}>
   <div class="w-sceen h-screen relative">
     <Contrast client:only="react" />
   </div>

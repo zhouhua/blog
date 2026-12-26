@@ -10,8 +10,10 @@ export default config(
     ignores: [
       '.astro/**/*',
       '.baoyu-skills/**/*',
+      '.codex/**/*',
       '.cursor/**/*',
       '.omc/**/*',
+      '.playwright-mcp/**/*',
       '.trellis/**/*',
       '.vscode/**/*',
       'dist/**/*',

@@ -1,0 +1,115 @@
+:root {
+  --motion-press: 100ms;
+  --motion-enter: 190ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Only show feedback when the next document is still being prepared. */
+html[data-navigating]::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  z-index: 9999;
+  pointer-events: none;
+  background: var(--primary);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-navigating]::before {
+    animation: navigation-progress 2.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes navigation-progress {
+  from {
+    transform: scaleX(0.08);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion='page'] {
+    view-transition-name: reading-page;
+  }
+
+  html[data-astro-transition]::view-transition-group(reading-page) {
+    animation-duration: var(--motion-enter);
+  }
+
+  html[data-astro-transition]::view-transition-old(reading-page) {
+    animation: reading-out var(--motion-press) ease-out both;
+  }
+
+  html[data-astro-transition]::view-transition-new(reading-page) {
+    animation: reading-in var(--motion-enter) var(--motion-ease) both;
+  }
+
+  html[data-astro-transition='back']::view-transition-new(reading-page) {
+    --reading-offset: -5px;
+  }
+
+  img[data-motion='reveal'][data-loaded] {
+    animation: image-in var(--motion-enter) ease-out;
+  }
+
+  .header nav svg {
+    transition:
+      translate var(--motion-enter) var(--motion-ease),
+      opacity var(--motion-enter) ease-out;
+  }
+
+  .header nav a:focus-visible svg {
+    translate: 0 -2px;
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .header nav a:hover svg {
+      translate: 0 -2px;
+      opacity: 1;
+    }
+  }
+
+  .header :is(a, button) {
+    transition: scale var(--motion-press) ease-out;
+  }
+
+  .header :is(a, button):active {
+    scale: 0.96;
+  }
+}
+
+@keyframes reading-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--reading-offset, 5px));
+  }
+}
+
+@keyframes reading-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes image-in {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-astro-transition]::view-transition-group(root),
+  html[data-astro-transition]::view-transition-old(root),
+  html[data-astro-transition]::view-transition-new(root) {
+    animation: none;
+  }
+
+  html[data-astro-transition]::view-transition-old(root) {
+    display: none;
+  }
+}

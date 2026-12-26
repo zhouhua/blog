@@ -1,11 +1,10 @@
 ---
+import { getProjectByPath } from '@content/projects/list';
 import Minimal from '@layouts/Minimal.astro';
 import AnimateBlurry from './_index';
 
+const { description, name } = getProjectByPath(Astro.url.pathname);
 ---
-<Minimal
-  description="动态模糊色彩背景演示，可生成会动的 blurry 画面"
-  title="Animate Blurry"
->
+<Minimal description={description} title={name}>
   <div class="w-sceen h-screen relative"><AnimateBlurry client:only="react" /></div>
 </Minimal>

@@ -1,11 +1,11 @@
 ---
-import projectList from '@content/projects/list';
+import { getProjectByPath } from '@content/projects/list';
 import Minimal from '@layouts/Minimal.astro';
 import Blurry from './_index';
 
-const project = projectList.find(p => p.link === '/projects/blurry');
+const { description, name } = getProjectByPath(Astro.url.pathname);
 ---
-<Minimal description={project?.description ?? '生成优雅的模糊色彩背景图片'} title={project?.name ?? 'Blurry Generator'}>
+<Minimal description={description} title={name}>
   <div class="w-sceen h-screen relative">
     <Blurry client:only="react" />
   </div>
